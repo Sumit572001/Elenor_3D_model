@@ -1,0 +1,97 @@
+# Elenor 3D Tour — Performance Measurements & M0 Audit
+
+## Environment & Test Matrix
+- **Host machine:** Windows (Intel(R) Iris(R) Xe Graphics, Direct3D11 ANGLE, Chrome Headless `--headless=new`).
+- **Real vs Emulated:**
+  - `Desktop 1920×1080 (high)`: **Real** Windows Chrome + Intel Iris Xe GPU.
+  - `Laptop 1366×768 (mid)`: **Emulated** viewport in Windows Chrome (`1366×768 @1x`).
+  - `iPad 820×1180 @2x`: **Emulated** touch tablet (`820×1180 @2x`, `hasTouch: true`).
+  - `iPhone 390×844 @3x`: **Emulated** mobile (`390×844 @3x`, `hasTouch: true`, `isMobile: true`).
+  - `Android 360×800 @2.75x (4× CPU)`: **Emulated** mid-range Android (`360×800 @2.75x`, `hasTouch: true`, `isMobile: true`, CDP `Emulation.setCPUThrottlingRate: 4`).
+  - `Mac Chrome / Mac Safari / real iOS & Android`: *N/A on this Windows host (to be verified on real devices in Finish checklist).*
+
+---
+
+## Milestone Summary Table
+
+> Metrics captured via `?debug` WebGL2 wrapper (`EXT_disjoint_timer_query_webgl2` for GPU ms p50/p95 + `Run test` scripted flow: `ext:aerial → front → back → roof → u45:living → bedroom → kitchen → bath → lobby → plan → front`).
+
+| Milestone | Device / Profile | Real / Emulated | Download MB (Hosted / Single) | Texture GPU MB | Total GPU MB | Peak Draw Calls | Peak Triangles Drawn | GPU ms (p50 / p95) | Pixels / Frame | Load Time (ms) | Avg Room-Change (ms) | Quality Guard SSIM (vs Baseline) |
+|---|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---|
+| **M0 Baseline** | Desktop 1920×1080 (`high`, 4K) | Real (Win Chrome / Iris Xe) | 60.38 / 71.66 | 1921.7 | 2164.6 | 59 | 686,478 | 176.5 / 294.0 | 1,943,040 | 45,304 | 5,395 | 0.9924–0.9950 (PASS) |
+| **M0 Baseline** | Laptop 1366×768 (`mid`, 2K) | Emulated | 60.38 / 71.66 | 732.0 | 876.8 | 54 | 643,201 | 77.3 / 108.7 | 956,200 | 20,957 | 9,222 | — |
+| **M0 Baseline** | iPad 820×1180 @2x (`low`, 2K) | Emulated | 60.38 / 71.66 | 729.5 | 847.2 | 59 | 522,907 | 130.5 / 178.2 | 2,051,640 | 20,663 | 5,180 | — |
+| **M0 Baseline** | iPhone 390×844 @3x (`low`, 1K) | Emulated | 60.38 / 71.66 | 227.2 | 307.1 | 44 | 322,870 | 29.5 / 43.6 | 372,801 | 15,096 | 3,920 | — |
+| **M0 Baseline** | Android 360×800 @2.75x 4×CPU (`low`, 1K) | Emulated | 60.38 / 71.66 | 224.6 | 302.9 | 44 | 322,870 | 29.3 / 52.0 | 325,116 | 19,266 | 4,214 | — |
+
+### Visibly Worse List (Desktop Quality Guard)
+- **M0 Baseline:** *(Empty — no visual changes; all 10 desktop 1080p stops pass SSIM ≥ 0.99.)*
+
+---
+
+## M0 Audit: Top 10 Biggest Costs
+
+1. **Uncompressed RGBA8/SRGB8_ALPHA8 Material Texture Arrays (`matArrayA` + `matArrayB`):**
+   - On `high` (4K): **1,450.67 MB VRAM** (`768.00 MB` + `682.67 MB` across 17 × 4096×4096×mip layers). Even on `mid`/iPad (2K): **362.67 MB**; on phones (1K): **90.67 MB**. Target for **M4 (KTX2/Basis)** (`≥ 70%` VRAM cut).
+2. **Oversized `atlas` Canvas Texture (`4096×5120` RGBA8 + mips):**
+   - **106.67 MB GPU VRAM** on desktop/iPad (`26.67 MB` on phones at `2048×2560`), using uncompressed `RGBA8` even though most regions are opaque signage/sprites.
+3. **8K Sky Panorama (`skyPano:dusk` `8192×2048` SRGB8_ALPHA8 + mips):**
+   - **85.33 MB GPU VRAM** on desktop (`4K`/`2K` kept alongside other TOD skies, adding ~16 MB more).
+4. **HDR Outlook Cube (`outlookCube:1280` `1280×1280×6` `RGBA16F`):**
+   - **75.00 MB GPU VRAM** on `high` (`48 MB` at `1024`, `27 MB` at `768`, `12 MB` at `512` on phone) + **6 × 4× MSAA** full exterior render cost on room entry (`u45:living` first switch took **21,532 ms** on desktop!).
+5. **Uncompressed 4K Shadow Depth Map (`4096×4096` `DEPTH24`):**
+   - **64.00 MB GPU VRAM** on `high` (`36 MB` at `3072` on `mid`, `16 MB` at `2048` on `low`).
+6. **Full-Screen `RGBA16F` Render Targets & Accumulation Buffers (`rt:col`, `acc:ldr`, `acc:buf`, `acc:taa`):**
+   - **66.7 MB GPU VRAM** at `1920×1012` (`14.82 MB × 4` + `7.41 MB` depth + half-res AO/bloom/reflection targets + MSAA renderbuffers = **~150+ MB** total FBO/RB cost; on iPad @1.5x `1230×1668` = **2.05 Mpx/frame**, higher pixel count than 1080p desktop!).
+7. **High-Tessellation Flat Geometry (Up to 430k tris / 1.29M verts per unit):**
+   - `u45` is **258,044 tris** (`774,132` verts); `u65d` is **430,780 tris** (`1,292,340` verts). Driven heavily by `upholstery` (`pillow()`, `arcShell()`), `bedding` (`cloth()`), `decor` (`rbox()`, `lathe()`), and `curtains` (`pleat()`). No room-by-room occlusion culling (`u45:bath` draws **405,160 tris** including mirror pass + adjacent rooms!).
+8. **Synchronous Flat Generation + GPU Upload + Multi-Pass Capture on Room Entry:**
+   - First interior stop (`u45:living`) takes **15–28 seconds** (shader `mi1:int` compile + `flatGeo` JS build + `uploadChunked` + `captureOut` 6×4×MSAA faces + `captureCube` 6 faces + depth maps). Even subsequent room changes take **1.3–1.5 s** on desktop and **3.9–6.9 s** on phones/laptop.
+9. **Monolithic Hosted & Offline Download Size (`60.38 MB` Hosted / `71.66 MB` Single HTML):**
+   - All 4K/2K/1K textures (`39.32 MB` on disk), offline shots (`9.77 MB`), and plan images (`5.42 MB`) sit unsplit in `assets/v11/`.
+10. **iPad & Phone Pixel / Render-Target Budget:**
+    - `iPad 820×1180 @2x` renders at **`1230×1668` (`2.05 Mpx`)** — MORE pixels than `1920×1012` desktop (`1.94 Mpx`)! Combined with `low` tier `2048px` textures, iPad hits **847.2 MB GPU** and **130.5 / 178.2 ms GPU time** (~6–7 fps).
+
+---
+
+## M0 Texture & Render Target Inventory (Desktop `high`, 4K)
+
+| Tag / Asset | Target | Dimensions | Mips | Format | GPU MB | Disk MB (4K / 2K / 1K) | Where Used |
+|---|---|---|---:|---|---:|---:|---|
+| `matArrayB` (9 layers: 8 height + `trees_imp`) | `2D_ARRAY` | 4096×4096×9 | 13 | `SRGB8_ALPHA8` | **768.00** | 12.1 (2K `_h`) + 0.85 (`trees_imp`) | Main exterior & interior shaders (`uTB`) |
+| `matArrayA` (8 layers: materials 0–7 albedo) | `2D_ARRAY` | 4096×4096×8 | 13 | `SRGB8_ALPHA8` | **682.67** | 15.8 (4K) / 6.3 (2K) / 1.9 (1K) | Main exterior & interior shaders (`uTA`) |
+| `atlas` (logos, art, foliage/grass/flower, photo trees) | `2D` | 4096×5120 | 13 | `RGBA` | **106.67** | ~2.1 MB (`trees.webp`, `canopy`, `aerial`, `palm`, logos) | Exterior & interior (`uAtlas`) |
+| `skyPano:dusk` | `2D` | 8192×2048 | 14 | `SRGB8_ALPHA8` | **85.33** | 0.39 (`dusk_8k.webp`) | Sky dome (`uPano`) |
+| `outlookCube` (window view cubemap) | `CUBE` | 1280×1280×6 | 1 | `RGBA16F` | **75.00** | procedural render | Interior windows (`uOut`) |
+| `shadow` (sun shadow depth map) | `2D` | 4096×4096 | 1 | `DEPTH24` | **64.00** | procedural render | Directional sun shadow (`uShadow`) |
+| `rt:col` + `acc:ldr` + `acc:buf` + `acc:taa` (4× full-res HDR) | `2D` | 1920×1012 (×4) | 1 | `RGBA16F` | **59.30** | render targets | Main HDR, TAA & still accumulation |
+| `roomCube` (interior reflection probe) | `CUBE` | 384×384×6 | 9 | `RGBA16F` | **9.00** | procedural render | Interior specular reflections (`uCube`) |
+| `rt:dep` (resolved depth) | `2D` | 1920×1012 | 1 | `DEPTH24` | **7.41** | render target | SSAO, clouds, TAA reprojection |
+| `skyPano:night` + `day` + `studio` | `2D` | 2048×512 (×3) | 12 | `SRGB8_ALPHA8` | **16.00** | ~0.61 (`2k` webps) | TOD / 3D Plan skyboxes |
+| `skyCard:dusk` + `skyCard:night` | `2D` | 1600×614 / 1400×354 | 11 | `RGBA` | **7.52** | ~0.16 (`sky_*.jpg`) | Horizon sky backdrop |
+| `occluder` + `occluderBot` + `skyVisDepth` | `2D` | 1024×1024 (×3) | 1 | `DEPTH24` | **12.00** | procedural render | Interior v6 light transport |
+| `extProbe0` + `extProbe1` | `CUBE` | 256×256×6 (×2) | 9 | `RGBA16F` | **8.00** | procedural render | Exterior facade reflections |
+| `rt:ao0`, `rt:ao1`, `rt:bloom0`, `rt:floorRefl`, `rt:mirrorRefl` | `2D` | 960×506 (×5) | 1 | `RGBA16F` | **18.53** | render targets | Half-res SSAO, bloom mip0, planar floor/mirror |
+| `floorAO` | `2D` | 512×512 | 1 | `RGBA8` | **1.00** | procedural render | Interior floor contact AO |
+| `rt:bloom1..5` | `2D` | 480×253 → 30×15 | 1 | `RGBA16F` | **1.23** | render targets | Bloom mip chain |
+| **Disk-only (on-demand):** `shots/` (45 files × 2K/4K) | — | up to 2560×1440 | — | WebP | 0 until opened | **9.77 MB** | "Render" mode stills |
+| **Disk-only (on-demand):** `img/` (`plan27..52`, renders) | — | various | — | JPG | 0 until opened | **5.42 MB** | Unit plans & brochure modals |
+| **Disk-only:** `gi/u45_day.png` | `CUBE` (+X) | 512×512 | 1 | `RGBA8` | 1.50 (day only) | **0.19 MB** | Baked GI probes for `u45:day` |
+
+*(Hosted disk breakdown: `assets/v11/tex` = 39.32 MB, `shots` = 9.77 MB, `img` = 5.42 MB, `core` = 1.95 MB, `app` JS/CSS = 1.78 MB, `sky` = 1.00 MB, `tex512.bin` = 0.66 MB, `gi` = 0.19 MB, `posters/icons` = 0.26 MB → **60.38 MB total**.)*
+
+---
+
+## M0 Geometry Inventory (Vertices & Triangles by Category)
+
+| Scene / Unit | Total Vertices | Total Triangles | `upholstery` (tris) | `decor` (tris) | `bedding` (tris) | `walls` (tris) | `curtains` (tris) | `plants` (tris) | `trees` (tris) |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| **Exterior (`ext`)** | 988,494 | 329,498 | — | — | — | *(buildings/site/ctx: 309,030)* | — | 15,432 | 5,036 |
+| **3 BHK (`u3`)** | 640,206 | 213,402 | 59,004 | 43,716 | 39,354 | 41,844 | 24,700 | 4,784 | 0 |
+| **3.5 BHK (`u35`)** | 663,210 | 221,070 | 68,132 | 41,612 | 40,842 | 42,232 | 23,608 | 4,644 | 0 |
+| **4 BHK (`u4`)** | 769,182 | 256,394 | 68,620 | 51,196 | 51,588 | 49,118 | 31,068 | 4,804 | 0 |
+| **4.5 BHK (`u45`)** | 774,132 | 258,044 | 59,764 | 55,908 | 55,102 | 52,638 | 29,808 | 4,824 | 0 |
+| **4.5 BHK Grand (`u45g`)** | 857,658 | 285,886 | 73,568 | 62,808 | 55,004 | 57,798 | 31,964 | 4,744 | 0 |
+| **5.5 BHK (`u55`)** | 902,928 | 300,976 | 69,380 | 63,436 | 67,412 | 60,368 | 35,616 | 4,764 | 0 |
+| **4.5 BHK Duplex (`u45d`)** | 936,954 | 312,318 | 109,020 | 48,280 | 54,044 | 51,906 | 42,572 | 6,496 | 0 |
+| **6.5 BHK Duplex (`u65d`)** | 1,292,340 | 430,780 | 145,892 | 73,148 | 81,438 | 72,014 | 51,892 | 6,396 | 0 |

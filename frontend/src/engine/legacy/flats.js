@@ -30,7 +30,7 @@ const FX = {
     b.box(-tw / 2, 1.05, 0, tw / 2, 1.05 + th, .035, '#000000', MAT.SCREEN, 0); F.vase(b, w / 2 - .25, .62, .22, '#E8E2D6', .28); }); },
   desk(b, pal, L, x, z, ry, w) { b.at(x, 0, z, ry, () => { b.rbox(-w / 2, .72, 0, w / 2, .76, .55, .01, pal.wood, MAT.WOOD, 2);
     for (const s of [-1, 1]) b.box(s * (w / 2 - .04) - .02, 0, .04, s * (w / 2 - .04) + .02, .72, .51, pal.metal, MAT.METAL, .25);
-    F.chair(b, 0, .85, 0, mixc(pal.sofa, pal.acc, .3), pal.wood); F.books(b, -w / 2 + .3, .76, .25, .3); b.ell(w / 2 - .25, .9, .2, .07, .14, .07, '#F4E6CC', MAT.SHADE, 1); L.push({ p: [w / 2 - .25, 1.0, .2], c: [1, .86, .72], k: .25, night: true, t: 1 }); }); },
+    b.cat('upholstery', () => F.chair(b, 0, .85, 0, mixc(pal.sofa, pal.acc, .3), pal.wood)); F.books(b, -w / 2 + .3, .76, .25, .3); b.ell(w / 2 - .25, .9, .2, .07, .14, .07, '#F4E6CC', MAT.SHADE, 1); L.push({ p: [w / 2 - .25, 1.0, .2], c: [1, .86, .72], k: .25, night: true, t: 1 }); }); },
   counter(b, pal, x0, z0, x1, z1, front, uppers) { // kitchen run: base units, quartz top, splash, wall units with LED (front = side facing the room)
     const cab = pal.cab, top = REF.quartz; b.rbox(x0, .1, z0, x1, .86, z1, .006, cab, MAT.PLAIN, .15); b.box(x0 + .02, 0, z0 + .02, x1 - .02, .1, z1 - .02, '#1A1A1A');
     b.rbox(x0 - .01, .86, z0 - .01, x1 + .01, .9, z1 + .01, .004, top, MAT.MARBLE, 3.2);
@@ -82,13 +82,15 @@ const FX = {
     { const e = (alongX ? hw : hd) - .42; if (alongX) b.box(cx - e, .7, cz - .025, cx + e, .74, cz + .025, bz, MAT.METAL, .45); else b.box(cx - .025, .7, cz - e, cx + .025, .74, cz + e, bz, MAT.METAL, .45); }
     const cc = pal.chair || mixc(pal.sofa, pal.acc, .25);
     const pt = pitch || len / n;
-    for (let i = 0; i < n; i++) { const t = (i - (n - 1) / 2) * pt;
-      if (alongX) { F.chair(b, cx + t, cz - coff, Math.PI, cc, pal.wood); F.chair(b, cx + t, cz + coff, 0, cc, pal.wood); }
-      else { F.chair(b, cx - coff, cz + t, -Math.PI / 2, cc, pal.wood); F.chair(b, cx + coff, cz + t, Math.PI / 2, cc, pal.wood); } }
-    if (ends) { if (alongX) { F.chair(b, cx - ends, cz, -Math.PI / 2, cc, pal.wood); F.chair(b, cx + ends, cz, Math.PI / 2, cc, pal.wood); }
-      else { F.chair(b, cx, cz - ends, Math.PI, cc, pal.wood); F.chair(b, cx, cz + ends, 0, cc, pal.wood); } }
+    b.cat('upholstery', () => {
+      for (let i = 0; i < n; i++) { const t = (i - (n - 1) / 2) * pt;
+        if (alongX) { F.chair(b, cx + t, cz - coff, Math.PI, cc, pal.wood); F.chair(b, cx + t, cz + coff, 0, cc, pal.wood); }
+        else { F.chair(b, cx - coff, cz + t, -Math.PI / 2, cc, pal.wood); F.chair(b, cx + coff, cz + t, Math.PI / 2, cc, pal.wood); } }
+      if (ends) { if (alongX) { F.chair(b, cx - ends, cz, -Math.PI / 2, cc, pal.wood); F.chair(b, cx + ends, cz, Math.PI / 2, cc, pal.wood); }
+        else { F.chair(b, cx, cz - ends, Math.PI, cc, pal.wood); F.chair(b, cx, cz + ends, 0, cc, pal.wood); } }
+    });
     if (!PLANCUT) F.pendant(b, cx, cz, H, len * .7, alongX, pal, L);
-    F.vase(b, cx, .78, cz, '#E8E2D6', .3); bouquet(b, cx, 1.06, cz, RNG(Math.round(cx * 31 + cz * 7) + 3)); },
+    F.vase(b, cx, .78, cz, '#E8E2D6', .3); b.cat('plants', () => bouquet(b, cx, 1.06, cz, RNG(Math.round(cx * 31 + cz * 7) + 3))); },
   media(b, pal, wall, a0, a1, tv, face, tw) { // long low media console along a wall with the screen where drawn
     const d = .32, sg = (face === 'e' || face === 's') ? 1 : -1, xw = face === 'e' || face === 'w';
     const R = (u0, u1, y0, y1, d0, d1, c, m, p) => { const w0 = wall + sg * d0, w1 = wall + sg * d1; if (xw) b.rbox(Math.min(w0, w1), y0, u0, Math.max(w0, w1), y1, u1, .012, c, m, p); else b.rbox(u0, y0, Math.min(w0, w1), u1, y1, Math.max(w0, w1), .012, c, m, p); };
@@ -163,6 +165,7 @@ function rsub(r, h) { // rectangle r minus rectangle h -> up to four rectangles 
 /* one storey of a flat at height y0; returns room bookkeeping for lights and stops */
 function buildLevel(b, L, spec, u, pal, R, y0, opt) {
   const cut = opt.cut, top = cut || (CH + .42), rooms = spec.rooms, info = {};
+  b.cat('walls', () => {
   // floors: rooms with their finish; passages/landings fill the remaining interior
   for (const [k, r] of Object.entries(rooms)) { const t = RT[r.type] || RT.pass; if (t.none) continue;
     const f = FIN[r.fin] || FIN.marble, dy = r.type === 'deck' ? -.08 : 0;
@@ -197,6 +200,7 @@ function buildLevel(b, L, spec, u, pal, R, y0, opt) {
         if (best) info[best].spotIdx.push(i); } }
   }
   for (const v of spec.rails || []) { b.box(v[0], -.08, v[1], v[2], 1.02, v[3], IC.glass, MAT.RAIL); b.rbox(v[0] - .01, 1.0, v[1] - .01, v[2] + .01, 1.05, v[3] + .01, .01, pal.metal, MAT.METAL, .2); }
+  });
   return info;
 }
 
@@ -295,13 +299,13 @@ function drapes(b, o, alongX, sill, top, pal, spec) {
   const sx = alongX ? Math.cos(ry) : -Math.sin(ry), rr = room.r, ra = alongX ? [rr[0], rr[2]] : [rr[1], rr[3]];
   const lim = [(ra[0] - c) * sx, (ra[1] - c) * sx].sort((p, q) => p - q); lim[0] += .03; lim[1] -= .03;
   const bed = room.type === 'bed' || room.type === 'mbed', dc = bed ? mixc(pal.head, '#5C4B3D', .28) : mixc(pal.sofa, '#8C8274', .38);
-  b.at(alongX ? c : f, 0, alongX ? f : c, ry, () => {
+  b.cat('curtains', () => b.at(alongX ? c : f, 0, alongX ? f : c, ry, () => {
     const ta = Math.max(lim[0], -hl - .24), tb = Math.min(lim[1], hl + .24);
     b.box(ta, H - .035, .02, tb, H - .005, .12, '#2A2826', MAT.METAL, .5);   // recessed track
     const w = clamp(hl * .22, .3, .55), k = typeof DEV !== 'undefined' && DEV.tier === 'low' ? 1.9 : 1;   // stacked width inside the opening (the view stays clear); low tier: coarser folds
     for (const s of [-1, 1]) { const e0 = s < 0 ? ta : hl - w - .12, e1 = s < 0 ? -hl + w + .12 : tb; if (e1 - e0 < .12) continue;
       b.pleat(e0, e1, .045, .02, H - .05, .03, .09 * k, '#F2EDE4', MAT.SHEER, 0, Math.round(Math.abs(c) * 7 + 3 + s));
-      const g0 = s < 0 ? ta : hl - w, g1 = s < 0 ? -hl + w : tb; if (g1 - g0 > .1) b.pleat(g0, g1, .095, .012, H - .05, .045, .15 * k, dc, MAT.VELVET, 0, Math.round(Math.abs(c) * 5 + 11 + s)); } });
+      const g0 = s < 0 ? ta : hl - w, g1 = s < 0 ? -hl + w : tb; if (g1 - g0 > .1) b.pleat(g0, g1, .095, .012, H - .05, .045, .15 * k, dc, MAT.VELVET, 0, Math.round(Math.abs(c) * 5 + 11 + s)); } }));
 }
 
 /* styling on coffee tables and consoles: a stack of art books and a hand-thrown ceramic bowl (or a vase on consoles) */
@@ -327,7 +331,8 @@ const DEG = Math.PI / 180;
 
 /* furniture and fittings exactly where the plan draws them (positions in plan metres; rot = facing: 0 +z, 90 +x, 180 -z, 270 -x) */
 function flatItems(b, L, items, pal, R) {
-  for (const it of items) { const [t, ...a] = it;
+  const CAT = { bed: 'bedding', single: 'bedding', round: 'upholstery', pouf: 'upholstery', sofa: 'upholstery', arm: 'upholstery', chair: 'upholstery', ottoman: 'upholstery', bench: 'upholstery', lounger: 'upholstery', plant: 'plants', slab: 'walls', stairs: 'walls' };
+  for (const it of items) b.cat(CAT[it[0]] || 'decor', () => { const [t, ...a] = it;
     switch (t) {
       case 'bed': FX.bed(b, L, pal, a[0], a[1], a[2] * DEG, a[3] || 1.8, a[4] || 1.85, a[5] || (a[3] || 1.8) / 2 + .37, !!a[6]); break;
       case 'single': FX.single(b, pal, a[0], a[1], a[2] * DEG, a[3] || .9, a[4] || 1.9); break;
@@ -383,7 +388,7 @@ function flatItems(b, L, items, pal, R) {
         break; }
       case 'screen': { const [x, z, rot, w] = a; atw(b, L, x, 0, z, rot * DEG, () => { b.box(-w / 2, .9, 0, w / 2, .9 + w * .5625, .04, '#000000', MAT.SCREEN, 0); b.rbox(-w / 2 - .2, .2, 0, w / 2 + .2, .55, .45, .015, pal.wood, MAT.WOOD, 2); }); break; }
       case 'art': F.art(b, a[0], a[1], a[2], a[3], a[4], a[5], pal.art ? ATLAS.artB : ATLAS.artA, pal.metal); break;
-    } }
+    } });
 }
 
 let MIRRORS = [];
@@ -396,8 +401,10 @@ function buildFlat(u, opt = {}) {
   levels.forEach((lv, i) => {
     const y0 = lv.y || 0, o0 = b.o.length, t0 = b.t.length, c = [SPOTS.length, WINS.length, COVES.length, ALIGHTS.length, L.length, MIRRORS.length];
     const inf = buildLevel(b, L, lv, u, pal, R, 0, opt);
-    for (const r of lv.refuge || []) { b.box(r[0], -.12, r[1], r[2], 0, r[3], FIN.refuge.c, FIN.refuge.m, 0); if (!opt.cut) b.box(r[0], LVH - .15, r[1], r[2], LVH - .05, r[3], '#D9D6D0'); }
-    for (const d of lv.ducts || []) { b.box(d[0], -.12, d[1], d[2], -.06, d[3], '#6E6A64'); }
+    b.cat('walls', () => {
+      for (const r of lv.refuge || []) { b.box(r[0], -.12, r[1], r[2], 0, r[3], FIN.refuge.c, FIN.refuge.m, 0); if (!opt.cut) b.box(r[0], LVH - .15, r[1], r[2], LVH - .05, r[3], '#D9D6D0'); }
+      for (const d of lv.ducts || []) { b.box(d[0], -.12, d[1], d[2], -.06, d[3], '#6E6A64'); }
+    });
     flatItems(b, L, lv.items || [], pal, R);
     if (y0) { // lift this storey: vertices and everything registered while building it
       for (const [buf, n0] of [[b.o, o0], [b.t, t0]]) { const A = buf.a; for (let k = n0 + 1; k < buf.length; k += 13) A[k] += y0; }
@@ -422,7 +429,7 @@ const FLATGEO = {}, FLATLRU = [];
 function flatGeo(u) {
   if (FLATGEO[u.id]) return FLATGEO[u.id];
   const t0 = performance.now(), r = buildFlat(u, {});
-  const g = { o: r.b.o.view().slice(), t: r.b.t.view().slice(), L: r.L, spots: r.spots, wins: r.wins, coves: r.coves, alights: r.alights, mirrors: r.mirrors, info: r.info, spec: r.spec };
+  const g = { o: r.b.o.view().slice(), t: r.b.t.view().slice(), L: r.L, spots: r.spots, wins: r.wins, coves: r.coves, alights: r.alights, mirrors: r.mirrors, info: r.info, spec: r.spec, cats: r.b.catVerts };
   FLATGEO[u.id] = g; FLATLRU.push(u.id); const keep = (typeof DEV !== 'undefined' && DEV.tier === 'low') ? 1 : 2; while (FLATLRU.length > keep) delete FLATGEO[FLATLRU.shift()];
   console.log(`flat ${u.id}: ${((g.o.length + g.t.length) / 13) | 0} verts, ${(performance.now() - t0) | 0} ms`);
   return g;

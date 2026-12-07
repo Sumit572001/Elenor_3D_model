@@ -762,11 +762,12 @@ function setTier(t) {
   // idle auto-rotate keeps the GPU busy, so even capable machines skip it while running on battery
   if (P.roam && navigator.getBattery) navigator.getBattery().then(b => { const u = () => { P.onBattery = !b.charging; }; u(); b.addEventListener('chargingchange', u); }).catch(() => {});
 }
+const DBG_MODE = typeof location !== 'undefined' && new URLSearchParams(location.search).has('debug');
 const M = { lv: 0, ema: 0, good: 0, bad: 0, vs: 16.7, block: {}, fails: {}, skip: 0, camSig: '', sceneSig: '', moveT: -1e9, seen: false,
-  accN: 0, restT: 0, restMs: 0, drewRest: false, dirty: true, hold: 0, drew: false, idleT: 0, tq: null, tqBad: 0, qs: [], gpu: 0, gpuN: 0 };
+  accN: 0, restT: 0, restMs: 0, drewRest: false, dirty: true, hold: 0, drew: false, idleT: 0, tq: null, tqBad: 0, qs: [], gpu: 0, gpuN: 0, gpuLast: 0, gpuSamples: [] };
 let TAA_ON = !/[?&]taa=off/.test(location.search);   // ?taa=off: motion frames without temporal anti-aliasing (for comparison)
 const HAL = i => { let a = 0, b = 0, f = .5, j = i + 1; while (j) { a += f * (j % 2); j = Math.floor(j / 2); f /= 2; } f = 1 / 3; j = i + 1; while (j) { b += f * (j % 3); j = Math.floor(j / 3); f /= 3; } return [a - .5, b - .5]; };
-// GPU timer (where the browser exposes it) measures motion frames exactly; otherwise frame pacing is used
+// GPU timer (where the browser exposes it) measures motion frames (and all frames under ?debug) exactly; otherwise frame pacing is used
 function gpuBegin() { if (!M.tq || M.qs.length > 4) return null; const gl = eng.gl, q = gl.createQuery(); gl.beginQuery(M.tq.TIME_ELAPSED_EXT, q); return q; }
 function gpuEnd(q, ok) { if (!q) return; const gl = eng.gl; gl.endQuery(M.tq.TIME_ELAPSED_EXT); M.qs.push({ q, lv: M.lv, ok }); }
 function gpuPoll() { if (!M.tq) return; const gl = eng.gl;
@@ -774,7 +775,10 @@ function gpuPoll() { if (!M.tq) return; const gl = eng.gl;
     const now = performance.now(); if (now - (M.disT || 0) > 1000) { M.dis = gl.getParameter(M.tq.GPU_DISJOINT_EXT); M.disT = now; }   // a synchronous query: at most once a second
     const dis = M.dis, ns = gl.getQueryParameter(e.q, gl.QUERY_RESULT); gl.deleteQuery(e.q); M.qs.shift(); M.dis = false;
     if (dis || !(ns > 0)) { if (++M.tqBad > 30) { M.tq = null; M.qs.length = 0; } continue; }   // unreliable timer → fall back to pacing
-    M.tqBad = 0; if (e.ok && e.lv === M.lv) { const ms = ns / 1e6; M.gpu = M.gpuN ? M.gpu * .7 + ms * .3 : ms; M.gpuN++; } } }
+    M.tqBad = 0;
+    const ms = ns / 1e6; M.gpuLast = ms;
+    if (DBG_MODE) { M.gpuSamples.push(ms); if (M.gpuSamples.length > 240) M.gpuSamples.shift(); }
+    if (e.ok && e.lv === M.lv) { M.gpu = M.gpuN ? M.gpu * .7 + ms * .3 : ms; M.gpuN++; } } }
 function setLevel(lv, now, down) {
   if (down) { const k = M.lv; M.fails[k] = (M.fails[k] || 0) + 1; M.block[k] = now + 2500 * Math.pow(2, Math.min(4, M.fails[k] - 1)); }
   M.lv = lv; M.good = M.bad = 0; M.ema = 0; M.gpu = 0; M.gpuN = 0; M.skip = 3; }
@@ -993,7 +997,7 @@ function frame(now) {
           : { scale: 1, samples: P.msaa, noRefl: false, noBloom: false, noAO: false, lite: false, keep: true, taa: 0, jitter: null, taaReset: sceneChanged })
       : { scale: 1, samples: P.msaa, jitter: M.accN ? HAL(M.accN) : null, accum: M.accN, fadeIn: 0 };
     eng.Q.spots = 24; eng.prepFrame = false;
-    const q = moving ? gpuBegin() : null;
+    const q = (moving || DBG_MODE) ? gpuBegin() : null;
     try { eng.render(curScene, cam, env, o); if (SV) eng.renderStill(cam, SV.tex, SV.svp, SV_AMT); } catch (err) { console.error(err); }
     gpuEnd(q, !eng.prepFrame);
     if (moving) { M.motionKept = !!eng.accKept; if (eng.prepFrame) M.skip = 3; else { M.drew = true; if (M.tq) governGpu(nowMs); } }
@@ -1079,13 +1083,17 @@ async function boot(host) {
     addEventListener('resize', () => { if (SHOT.shown) shotPan(0, 0); }); }
   if (q0.get('unit') !== null && q0.get('room')) { S.unit = clamp(+q0.get('unit'), 0, UNITS.length - 1); goRoom(S.unit, q0.get('room'), true); }
   else if (!RES.open && !S.sel) goView(q0.get('view') !== null ? clamp(+q0.get('view'), 0, EXTERIOR_VIEWS.length - 1) : VIEW_IDX('front'), true);
-  setupImmersive(); if (q0.get('stats') === '1') startStats(); if (q0.get('cull') === '0') eng.noCull = true;
+  setupImmersive(); if (q0.get('stats') === '1') startStats(); if (DBG_MODE) startDebugOverlay(); if (q0.get('cull') === '0') eng.noCull = true;
   if (q0.get('immersive') === '1') setImmersive(true);   // kiosk screens: controls auto-hide (pair with the browser's kiosk / F11 mode)
   if (q0.get('autoplay') === '1') startAuto();
   if (HOST) { last = performance.now(); HOST.run(frame); } else requestAnimationFrame(t => { last = t; frame(t); });
   S.ready = true; uiNotify(); prog(1); setTimeout(() => $('#loader').classList.add('done'), 120);
   console.log('first view in', Math.round(performance.now() - T0), 'ms (materials ' + (texLevel || 'procedural') + ')');
-  window.__tour = { S, goView, goRoom, eng, cam, orbit, look, porb, fitOrbit, DEV, M, setTier, bench, QUAL, setQuality, changeTier, getFlight: () => flight, redraw: n => { M.dirty = true; S.stillN = STILL - (n || 2); if (HOST) { last = performance.now() - 16; HOST.run(frame); } else requestAnimationFrame(t => { last = t - 16; frame(t); }); } };
+  window.__tour = { S, goView, goRoom, eng, cam, orbit, look, porb, fitOrbit, DEV, M, setTier, bench, QUAL, setQuality, changeTier, getFlight: () => flight,
+    gpuStats: () => eng && eng.gpuStats ? eng.gpuStats() : null,
+    gpuInventory: () => eng && eng.gpuInventory ? eng.gpuInventory() : [],
+    runDebugTest: () => runDebugTest(),
+    redraw: n => { M.dirty = true; S.stillN = STILL - (n || 2); if (HOST) { last = performance.now() - 16; HOST.run(frame); } else requestAnimationFrame(t => { last = t - 16; frame(t); }); } };
   // the full shaders build in the background now, one after another (sky, exterior, then interiors), never holding up the page.
   // Each one that lands re-renders the view; the exterior one is then checked to really draw the towers on this GPU (iPhone Safari over Metal)
   eng.onUpgrade = () => { M.dirty = true; };
@@ -1093,4 +1101,147 @@ async function boot(host) {
   for (const k of eng.mainKeys({ interior: true }, !noTex)) eng.variant(k, false);   // the residences' program builds in the background
   if (!noTex) texQueue = texQueue.then(() => tTex).then(() => enhance(T0));   // after the first tier, even if it arrived after the loader cap
   if (ASSETS.web && 'serviceWorker' in navigator && location.protocol.startsWith('http')) setTimeout(() => navigator.serviceWorker.register('sw.js').catch(err => console.warn('offline cache unavailable:', err)), 4000);
+}
+
+/* ---------- ?debug overlay + scripted flow test ---------- */
+let dbgRunning = false;
+function pct(arr, q) {
+  if (!arr.length) return 0;
+  const s = arr.slice().sort((a, b) => a - b);
+  return s[Math.min(s.length - 1, Math.floor(s.length * q))];
+}
+async function runDebugTest(onStatus) {
+  if (dbgRunning || !eng) return window.__tour?.lastTestReport || null;
+  dbgRunning = true;
+  const log = [];
+  const u45Idx = Math.max(0, UNITS.findIndex(u => u.id === 'u45'));
+  const steps = [
+    ...EXTERIOR_VIEWS.map((v, i) => ({ label: `ext:${v.key}`, run: () => goView(i, true) })),
+    ...['living', 'bedroom', 'kitchen', 'bath', 'lobby', 'plan'].map(r => ({ label: `u45:${r}`, run: () => goRoom(u45Idx, r, true) })),
+    { label: 'back:front', run: () => goView(VIEW_IDX('front'), true) },
+  ];
+  const prevRoam = P.roam; P.roam = false;
+  try {
+    for (let i = 0; i < steps.length; i++) {
+      const st = steps[i];
+      if (onStatus) onStatus(`Running (${i + 1}/${steps.length}): ${st.label}…`);
+      const t0 = performance.now();
+      M.accN = 0; M.dirty = true; M.gpuLast = 0;
+      st.run();
+      M.dirty = true; if (HOST && HOST.wake) HOST.wake();
+      for (let w = 0; w < 240; w++) {
+        const ok = eng.ready(eng.mainKeys(curScene, eng.texOn)) && eng.ready([eng.skyKey(eng.texOn)]) && !M.dirty && eng.lastDrawn > 0 && M.accN >= 2;
+        if (ok) break;
+        await new Promise(r => setTimeout(r, 100));
+      }
+      const switchMs = Math.round(performance.now() - t0);
+      // Sample one timed frame on this exact stop so drawCalls, triangles, and GPU ms belong to this stop
+      const syncMs = bench({ scale: 1, samples: P.msaa }, 2);
+      if (M.tq) {
+        const q = gpuBegin();
+        eng.render(curScene, cam, makeEnv(M.restT), { scale: 1, samples: P.msaa });
+        gpuEnd(q, true);
+        for (let w = 0; w < 20; w++) { gpuPoll(); if (M.gpuLast > 0) break; await new Promise(r => setTimeout(r, 25)); }
+      }
+      const gs = eng.gpuStats() || {};
+      const gpuMs = M.tq && M.gpuLast > 0 ? +M.gpuLast.toFixed(2) : null;
+      log.push({
+        stop: st.label,
+        switchMs,
+        drawCalls: gs.drawCalls || 0,
+        triangles: gs.triangles || 0,
+        gpuMs,
+        syncMs,
+        gpuMB: +(gs.totalMB || 0).toFixed(1),
+        texMB: +(gs.texMB || 0).toFixed(1),
+        pixels: canvas.width * canvas.height,
+      });
+    }
+    const gpus = log.map(x => x.gpuMs).filter(v => v != null);
+    const syncs = log.map(x => x.syncMs);
+    const report = {
+      profile: DEV.tier,
+      texLevel,
+      dpr: +(canvas.width / Math.max(1, cssW || canvas.clientWidth)).toFixed(2),
+      canvas: [canvas.width, canvas.height],
+      gpuP50: gpus.length ? +pct(gpus, 0.5).toFixed(2) : null,
+      gpuP95: gpus.length ? +pct(gpus, 0.95).toFixed(2) : null,
+      syncP50: +pct(syncs, 0.5).toFixed(1),
+      syncP95: +pct(syncs, 0.95).toFixed(1),
+      peakTriangles: Math.max(...log.map(x => x.triangles)),
+      peakDrawCalls: Math.max(...log.map(x => x.drawCalls)),
+      peakGpuMB: Math.max(...log.map(x => x.gpuMB)),
+      peakTexMB: Math.max(...log.map(x => x.texMB)),
+      stops: log,
+    };
+    window.__tour.lastTestReport = report;
+    if (onStatus) onStatus(report);
+    return report;
+  } finally {
+    P.roam = prevRoam;
+    dbgRunning = false;
+  }
+}
+function startDebugOverlay() {
+  if ($('#debugHud')) return;
+  const el = document.createElement('div');
+  el.id = 'debugHud';
+  el.style.cssText = 'position:fixed;right:12px;top:76px;z-index:99998;width:320px;max-height:calc(100vh - 96px);overflow:auto;background:rgba(12,15,12,.88);border:1px solid rgba(199,165,83,.45);border-radius:6px;padding:10px 12px;color:#E9E6DD;font:11px/1.45 ui-monospace,Menlo,Consolas,monospace;box-shadow:0 8px 28px rgba(0,0,0,.45);backdrop-filter:blur(6px)';
+  el.innerHTML = `<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:6px;border-bottom:1px solid rgba(255,255,255,.12);padding-bottom:6px">
+    <b style="color:#E2C98A;letter-spacing:.04em">ELENOR ?DEBUG</b>
+    <div style="display:flex;gap:4px">
+      <button id="dbgRunBtn" style="background:#475941;color:#F6F5F1;border:1px solid #C7A553;border-radius:3px;padding:2px 7px;cursor:pointer;font:inherit">Run test</button>
+      <button id="dbgInvBtn" style="background:#222B1F;color:#E9E6DD;border:1px solid rgba(255,255,255,.2);border-radius:3px;padding:2px 7px;cursor:pointer;font:inherit">Inv</button>
+      <button id="dbgMinBtn" style="background:transparent;color:#8C9283;border:1px solid rgba(255,255,255,.18);border-radius:3px;padding:2px 6px;cursor:pointer;font:inherit">_</button>
+    </div>
+  </div>
+  <pre id="dbgStats" style="margin:0;white-space:pre-wrap"></pre>
+  <div id="dbgExtra" style="margin-top:6px;font-size:10.5px;color:#CFCBC0"></div>`;
+  document.body.appendChild(el);
+  const pre = el.querySelector('#dbgStats'), extra = el.querySelector('#dbgExtra');
+  let collapsed = false, showInv = false, fps = 0, n = 0, t0 = performance.now(), lastF = 0, fts = [];
+  el.querySelector('#dbgMinBtn').onclick = () => { collapsed = !collapsed; pre.style.display = collapsed ? 'none' : ''; extra.style.display = collapsed ? 'none' : ''; };
+  el.querySelector('#dbgInvBtn').onclick = () => { showInv = !showInv;
+    if (!showInv) { extra.textContent = ''; return; }
+    const inv = eng.gpuInventory ? eng.gpuInventory() : [];
+    const lines = inv.slice(0, 20).map(x => `${x.tag.padEnd(18)} ${x.target.padEnd(8)} ${x.w}x${x.h}${x.d > 1 ? 'x' + x.d : ''} ${x.format.padEnd(11)} ${x.gpuMB.toFixed(1)} MB`);
+    extra.innerHTML = `<div style="border-top:1px solid rgba(255,255,255,.12);padding-top:6px;white-space:pre;overflow-x:auto">${lines.join('\n')}</div>`;
+  };
+  el.querySelector('#dbgRunBtn').onclick = () => {
+    const btn = el.querySelector('#dbgRunBtn'); btn.disabled = true; btn.textContent = 'Running…';
+    runDebugTest(res => {
+      if (typeof res === 'string') { extra.textContent = res; return; }
+      const rows = res.stops.map(s => `${s.stop.padEnd(12)} ${(s.triangles / 1e3).toFixed(0).padStart(4)}k tris  ${String(s.drawCalls).padStart(3)} dc  ${(s.gpuMs ?? s.syncMs).toFixed(1).padStart(5)}ms  ${s.gpuMB}MB`);
+      extra.innerHTML = `<div style="border-top:1px solid rgba(255,255,255,.12);padding-top:6px;white-space:pre;overflow-x:auto">` +
+        `TEST SUMMARY (${res.profile}, ${res.texLevel}px, DPR ${res.dpr}):\n` +
+        `GPU p50/p95: ${res.gpuP50 ?? res.syncP50}/${res.gpuP95 ?? res.syncP95} ms  Peak: ${(res.peakTriangles / 1e3).toFixed(0)}k tris, ${res.peakDrawCalls} dc, ${res.peakGpuMB} MB\n` +
+        rows.join('\n') + `</div>`;
+    }).finally(() => { btn.disabled = false; btn.textContent = 'Run test'; });
+  };
+  const tick = now => {
+    n++; if (lastF) fts.push(now - lastF); lastF = now; if (fts.length > 120) fts.shift();
+    if (now - t0 > 450) {
+      fps = n * 1000 / (now - t0); n = 0; t0 = now;
+      if (!collapsed && eng) {
+        const gs = eng.gpuStats ? eng.gpuStats() : null;
+        const cw = cssW || canvas.clientWidth || 1, rdpr = canvas.width / cw;
+        const gp50 = M.gpuSamples.length ? pct(M.gpuSamples, 0.5).toFixed(1) : null;
+        const gp95 = M.gpuSamples.length ? pct(M.gpuSamples, 0.95).toFixed(1) : null;
+        const fp95 = fts.length ? pct(fts, 0.95).toFixed(1) : '0.0';
+        const gpuStr = M.tq ? `${M.gpuLast.toFixed(1)} ms` + (gp50 ? ` (p50/95 ${gp50}/${gp95})` : '') : `n/a (p95 frame ${fp95}ms)`;
+        const mpx = ((canvas.width * canvas.height) / 1e6).toFixed(2);
+        const jsMB = performance.memory ? (performance.memory.usedJSHeapSize / 1048576).toFixed(0) + 'MB JS' : '';
+        pre.textContent =
+          `FPS     : ${fps.toFixed(0)} fps (frame p95 ${fp95} ms)\n` +
+          `GPU ms  : ${gpuStr}\n` +
+          `Draw    : ${gs ? gs.triangles.toLocaleString() : '-'} tris · ${gs ? gs.drawCalls : '-'} calls\n` +
+          `GPU MB  : ${gs ? gs.totalMB.toFixed(1) : '-'} MB (Tex ${gs ? gs.texMB.toFixed(1) : '-'} · Buf ${gs ? gs.bufMB.toFixed(1) : '-'} · RB ${gs ? gs.rbMB.toFixed(1) : '-'})\n` +
+          `Objects : ${gs ? `${gs.texCount} tex · ${gs.bufCount} buf · ${gs.fbCount} fb · ${gs.vaoCount} vao` : '-'}\n` +
+          `DPR     : dev ${(window.devicePixelRatio || 1).toFixed(2)} → ren ${rdpr.toFixed(2)} (${canvas.width}×${canvas.height}, ${mpx} Mpx)\n` +
+          `Profile : ${QNAME[DEV.tier]} (${QUAL.mode}) · ${texLevel || 'proc'}px · step ${M.lv}/${LADDER.length - 1} ${jsMB}`;
+      }
+    }
+    requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
 }

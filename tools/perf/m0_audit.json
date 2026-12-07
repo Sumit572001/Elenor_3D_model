@@ -1,0 +1,1361 @@
+{
+  "tag": "m0",
+  "disk": {
+    "hostedMB": 60.38,
+    "offlineMB": 71.66,
+    "groupsMB": {
+      "app": 1.78,
+      "core": 1.95,
+      "gi": 0.19,
+      "img": 5.42,
+      "shots": 9.77,
+      "sky": 1,
+      "tex": 39.32,
+      "tex512.bin": 0.66,
+      "config.js": 0,
+      "icon-192.png": 0.01,
+      "icon-512.png": 0.03,
+      "index.html": 0,
+      "manifest.webmanifest": 0,
+      "poster_land.webp": 0.09,
+      "poster_port.webp": 0.14,
+      "sw.js": 0
+    },
+    "topFiles": [
+      {
+        "path": "assets/v11/tex/4k/asphalt.webp",
+        "MB": 4.47
+      },
+      {
+        "path": "assets/v11/tex/4k/lawn.webp",
+        "MB": 3.69
+      },
+      {
+        "path": "assets/v11/tex/4k/pavers.webp",
+        "MB": 2.47
+      },
+      {
+        "path": "assets/v11/tex/2k/lawn_h.webp",
+        "MB": 2.24
+      },
+      {
+        "path": "assets/v11/tex/2k/asphalt_h.webp",
+        "MB": 1.96
+      },
+      {
+        "path": "assets/v11/tex/2k/plaster_h.webp",
+        "MB": 1.92
+      },
+      {
+        "path": "assets/v11/tex/2k/stone_tile_h.webp",
+        "MB": 1.66
+      },
+      {
+        "path": "assets/v11/tex/2k/fabric_weave_h.webp",
+        "MB": 1.59
+      },
+      {
+        "path": "assets/v11/tex/2k/asphalt.webp",
+        "MB": 1.48
+      },
+      {
+        "path": "assets/v11/tex/2k/velvet_h.webp",
+        "MB": 1.38
+      },
+      {
+        "path": "assets/v11/core/trees.webp",
+        "MB": 1.28
+      },
+      {
+        "path": "assets/v11/tex/2k/lawn.webp",
+        "MB": 1.27
+      },
+      {
+        "path": "assets/v11/tex/4k/forest_canopy.webp",
+        "MB": 0.97
+      },
+      {
+        "path": "app/TourCanvas-DXXX5kkN.js",
+        "MB": 0.86
+      },
+      {
+        "path": "assets/v11/tex/4k/trees_imp.webp",
+        "MB": 0.85
+      },
+      {
+        "path": "assets/v11/tex/2k/wood_oak_h.webp",
+        "MB": 0.78
+      },
+      {
+        "path": "assets/v11/tex/4k/wood_oak.webp",
+        "MB": 0.75
+      },
+      {
+        "path": "assets/v11/tex/2k/pavers_h.webp",
+        "MB": 0.7
+      },
+      {
+        "path": "assets/v11/tex512.bin",
+        "MB": 0.66
+      },
+      {
+        "path": "assets/v11/shots/ext_aerial_4k.webp",
+        "MB": 0.62
+      }
+    ]
+  },
+  "profiles": [
+    {
+      "name": "Desktop_1080p",
+      "label": "Real Windows Chrome (Intel Iris Xe)",
+      "profile": "high",
+      "texLevel": 4096,
+      "dpr": 1,
+      "canvas": [
+        1920,
+        1012
+      ],
+      "pixelsPerFrame": 1943040,
+      "loadMs": 45304,
+      "avgRoomSwitchMs": 5395,
+      "gpuP50": 176.48,
+      "gpuP95": 293.98,
+      "syncP50": 196,
+      "syncP95": 281,
+      "peakTriangles": 686478,
+      "peakDrawCalls": 59,
+      "peakGpuMB": 2164.6,
+      "peakTexMB": 1921.7,
+      "errors": 0,
+      "stops": [
+        {
+          "stop": "ext:aerial",
+          "switchMs": 515,
+          "drawCalls": 54,
+          "triangles": 643201,
+          "gpuMs": 152.78,
+          "syncMs": 206,
+          "gpuMB": 1983.8,
+          "texMB": 1841.3,
+          "pixels": 1943040
+        },
+        {
+          "stop": "ext:front",
+          "switchMs": 384,
+          "drawCalls": 54,
+          "triangles": 643201,
+          "gpuMs": 120.52,
+          "syncMs": 133,
+          "gpuMB": 1983.8,
+          "texMB": 1841.3,
+          "pixels": 1943040
+        },
+        {
+          "stop": "ext:back",
+          "switchMs": 286,
+          "drawCalls": 54,
+          "triangles": 643201,
+          "gpuMs": 204.33,
+          "syncMs": 197,
+          "gpuMB": 1983.8,
+          "texMB": 1841.3,
+          "pixels": 1943040
+        },
+        {
+          "stop": "ext:roof",
+          "switchMs": 379,
+          "drawCalls": 54,
+          "triangles": 643201,
+          "gpuMs": 137.1,
+          "syncMs": 145,
+          "gpuMB": 1983.8,
+          "texMB": 1841.3,
+          "pixels": 1943040
+        },
+        {
+          "stop": "u45:living",
+          "switchMs": 21532,
+          "drawCalls": 59,
+          "triangles": 686478,
+          "gpuMs": 293.98,
+          "syncMs": 281,
+          "gpuMB": 2097.2,
+          "texMB": 1916.3,
+          "pixels": 1943040
+        },
+        {
+          "stop": "u45:bedroom",
+          "switchMs": 1329,
+          "drawCalls": 36,
+          "triangles": 219070,
+          "gpuMs": 212.3,
+          "syncMs": 223,
+          "gpuMB": 2097.2,
+          "texMB": 1916.3,
+          "pixels": 1943040
+        },
+        {
+          "stop": "u45:kitchen",
+          "switchMs": 1478,
+          "drawCalls": 43,
+          "triangles": 316164,
+          "gpuMs": 176.48,
+          "syncMs": 175,
+          "gpuMB": 2135.6,
+          "texMB": 1916.3,
+          "pixels": 1943040
+        },
+        {
+          "stop": "u45:bath",
+          "switchMs": 1314,
+          "drawCalls": 44,
+          "triangles": 405160,
+          "gpuMs": 232.02,
+          "syncMs": 246,
+          "gpuMB": 2135.6,
+          "texMB": 1916.3,
+          "pixels": 1943040
+        },
+        {
+          "stop": "u45:lobby",
+          "switchMs": 1323,
+          "drawCalls": 38,
+          "triangles": 273588,
+          "gpuMs": 197.01,
+          "syncMs": 196,
+          "gpuMB": 2135.6,
+          "texMB": 1916.3,
+          "pixels": 1943040
+        },
+        {
+          "stop": "u45:plan",
+          "switchMs": 4946,
+          "drawCalls": 35,
+          "triangles": 317887,
+          "gpuMs": 93,
+          "syncMs": 89,
+          "gpuMB": 2164.6,
+          "texMB": 1921.7,
+          "pixels": 1943040
+        },
+        {
+          "stop": "back:front",
+          "switchMs": 262,
+          "drawCalls": 54,
+          "triangles": 643201,
+          "gpuMs": 134.37,
+          "syncMs": 145,
+          "gpuMB": 2164.6,
+          "texMB": 1921.7,
+          "pixels": 1943040
+        }
+      ]
+    },
+    {
+      "name": "Laptop_768p",
+      "label": "Emulated Windows Laptop 1366x768",
+      "profile": "mid",
+      "texLevel": 2048,
+      "dpr": 1,
+      "canvas": [
+        1366,
+        700
+      ],
+      "pixelsPerFrame": 956200,
+      "loadMs": 20957,
+      "avgRoomSwitchMs": 9222,
+      "gpuP50": 77.31,
+      "gpuP95": 108.71,
+      "syncP50": 75,
+      "syncP95": 138,
+      "peakTriangles": 643201,
+      "peakDrawCalls": 54,
+      "peakGpuMB": 876.8,
+      "peakTexMB": 732,
+      "errors": 0,
+      "stops": [
+        {
+          "stop": "ext:aerial",
+          "switchMs": 216,
+          "drawCalls": 54,
+          "triangles": 643201,
+          "gpuMs": 68.42,
+          "syncMs": 74,
+          "gpuMB": 752,
+          "texMB": 678.7,
+          "pixels": 956200
+        },
+        {
+          "stop": "ext:front",
+          "switchMs": 227,
+          "drawCalls": 54,
+          "triangles": 643201,
+          "gpuMs": 61.78,
+          "syncMs": 71,
+          "gpuMB": 752,
+          "texMB": 678.7,
+          "pixels": 956200
+        },
+        {
+          "stop": "ext:back",
+          "switchMs": 228,
+          "drawCalls": 54,
+          "triangles": 643201,
+          "gpuMs": 97.13,
+          "syncMs": 106,
+          "gpuMB": 752,
+          "texMB": 678.7,
+          "pixels": 956200
+        },
+        {
+          "stop": "ext:roof",
+          "switchMs": 349,
+          "drawCalls": 54,
+          "triangles": 643201,
+          "gpuMs": 63.05,
+          "syncMs": 66,
+          "gpuMB": 752,
+          "texMB": 678.7,
+          "pixels": 956200
+        },
+        {
+          "stop": "u45:living",
+          "switchMs": 28140,
+          "drawCalls": 30,
+          "triangles": 221934,
+          "gpuMs": 92.89,
+          "syncMs": 100,
+          "gpuMB": 838.4,
+          "texMB": 726.7,
+          "pixels": 956200
+        },
+        {
+          "stop": "u45:bedroom",
+          "switchMs": 14824,
+          "drawCalls": 36,
+          "triangles": 219070,
+          "gpuMs": 77.31,
+          "syncMs": 99,
+          "gpuMB": 838.4,
+          "texMB": 726.7,
+          "pixels": 956200
+        },
+        {
+          "stop": "u45:kitchen",
+          "switchMs": 1259,
+          "drawCalls": 43,
+          "triangles": 316164,
+          "gpuMs": 91.56,
+          "syncMs": 138,
+          "gpuMB": 876.8,
+          "texMB": 726.7,
+          "pixels": 956200
+        },
+        {
+          "stop": "u45:bath",
+          "switchMs": 927,
+          "drawCalls": 44,
+          "triangles": 405160,
+          "gpuMs": 87.51,
+          "syncMs": 92,
+          "gpuMB": 876.8,
+          "texMB": 726.7,
+          "pixels": 956200
+        },
+        {
+          "stop": "u45:lobby",
+          "switchMs": 960,
+          "drawCalls": 38,
+          "triangles": 273588,
+          "gpuMs": 108.71,
+          "syncMs": 75,
+          "gpuMB": 876.8,
+          "texMB": 726.7,
+          "pixels": 956200
+        },
+        {
+          "stop": "u45:plan",
+          "switchMs": 2895,
+          "drawCalls": 35,
+          "triangles": 317887,
+          "gpuMs": 43.34,
+          "syncMs": 48,
+          "gpuMB": 867.4,
+          "texMB": 732,
+          "pixels": 956200
+        },
+        {
+          "stop": "back:front",
+          "switchMs": 453,
+          "drawCalls": 54,
+          "triangles": 643201,
+          "gpuMs": 41.23,
+          "syncMs": 44,
+          "gpuMB": 867.4,
+          "texMB": 732,
+          "pixels": 956200
+        }
+      ]
+    },
+    {
+      "name": "iPad_820x1180",
+      "label": "Emulated iPad 820x1180 @2x",
+      "profile": "low",
+      "texLevel": 2048,
+      "dpr": 1.5,
+      "canvas": [
+        1230,
+        1668
+      ],
+      "pixelsPerFrame": 2051640,
+      "loadMs": 20663,
+      "avgRoomSwitchMs": 5180,
+      "gpuP50": 130.48,
+      "gpuP95": 178.2,
+      "syncP50": 122,
+      "syncP95": 184,
+      "peakTriangles": 522907,
+      "peakDrawCalls": 59,
+      "peakGpuMB": 847.2,
+      "peakTexMB": 729.5,
+      "errors": 0,
+      "stops": [
+        {
+          "stop": "ext:aerial",
+          "switchMs": 482,
+          "drawCalls": 35,
+          "triangles": 239258,
+          "gpuMs": 105.74,
+          "syncMs": 100,
+          "gpuMB": 783.9,
+          "texMB": 697.2,
+          "pixels": 2051640
+        },
+        {
+          "stop": "ext:front",
+          "switchMs": 345,
+          "drawCalls": 35,
+          "triangles": 239258,
+          "gpuMs": 113.36,
+          "syncMs": 117,
+          "gpuMB": 783.9,
+          "texMB": 697.2,
+          "pixels": 2051640
+        },
+        {
+          "stop": "ext:back",
+          "switchMs": 447,
+          "drawCalls": 35,
+          "triangles": 239258,
+          "gpuMs": 169.19,
+          "syncMs": 149,
+          "gpuMB": 783.9,
+          "texMB": 697.2,
+          "pixels": 2051640
+        },
+        {
+          "stop": "ext:roof",
+          "switchMs": 335,
+          "drawCalls": 35,
+          "triangles": 239258,
+          "gpuMs": 125.12,
+          "syncMs": 108,
+          "gpuMB": 783.9,
+          "texMB": 697.2,
+          "pixels": 2051640
+        },
+        {
+          "stop": "u45:living",
+          "switchMs": 23344,
+          "drawCalls": 59,
+          "triangles": 522907,
+          "gpuMs": 178.2,
+          "syncMs": 184,
+          "gpuMB": 847.2,
+          "texMB": 724.2,
+          "pixels": 2051640
+        },
+        {
+          "stop": "u45:bedroom",
+          "switchMs": 594,
+          "drawCalls": 31,
+          "triangles": 171023,
+          "gpuMs": 136.03,
+          "syncMs": 156,
+          "gpuMB": 847.2,
+          "texMB": 724.2,
+          "pixels": 2051640
+        },
+        {
+          "stop": "u45:kitchen",
+          "switchMs": 704,
+          "drawCalls": 37,
+          "triangles": 219301,
+          "gpuMs": 140.99,
+          "syncMs": 153,
+          "gpuMB": 847.2,
+          "texMB": 724.2,
+          "pixels": 2051640
+        },
+        {
+          "stop": "u45:bath",
+          "switchMs": 542,
+          "drawCalls": 37,
+          "triangles": 240106,
+          "gpuMs": 136.62,
+          "syncMs": 149,
+          "gpuMB": 847.2,
+          "texMB": 724.2,
+          "pixels": 2051640
+        },
+        {
+          "stop": "u45:lobby",
+          "switchMs": 714,
+          "drawCalls": 37,
+          "triangles": 231842,
+          "gpuMs": 130.48,
+          "syncMs": 122,
+          "gpuMB": 847.2,
+          "texMB": 724.2,
+          "pixels": 2051640
+        },
+        {
+          "stop": "u45:plan",
+          "switchMs": 3573,
+          "drawCalls": 27,
+          "triangles": 159155,
+          "gpuMs": 54.02,
+          "syncMs": 56,
+          "gpuMB": 839.9,
+          "texMB": 729.5,
+          "pixels": 2051640
+        },
+        {
+          "stop": "back:front",
+          "switchMs": 336,
+          "drawCalls": 35,
+          "triangles": 239258,
+          "gpuMs": 121.73,
+          "syncMs": 115,
+          "gpuMB": 839.9,
+          "texMB": 729.5,
+          "pixels": 2051640
+        }
+      ]
+    },
+    {
+      "name": "iPhone_390x844",
+      "label": "Emulated iPhone 390x844 @3x",
+      "profile": "low",
+      "texLevel": 1024,
+      "dpr": 1.1,
+      "canvas": [
+        429,
+        869
+      ],
+      "pixelsPerFrame": 372801,
+      "loadMs": 15096,
+      "avgRoomSwitchMs": 3920,
+      "gpuP50": 29.5,
+      "gpuP95": 43.63,
+      "syncP50": 33,
+      "syncP95": 88,
+      "peakTriangles": 322870,
+      "peakDrawCalls": 44,
+      "peakGpuMB": 307.1,
+      "peakTexMB": 227.2,
+      "errors": 0,
+      "stops": [
+        {
+          "stop": "ext:aerial",
+          "switchMs": 237,
+          "drawCalls": 35,
+          "triangles": 239258,
+          "gpuMs": 29.5,
+          "syncMs": 36,
+          "gpuMB": 258.8,
+          "texMB": 209.8,
+          "pixels": 372801
+        },
+        {
+          "stop": "ext:front",
+          "switchMs": 248,
+          "drawCalls": 35,
+          "triangles": 239258,
+          "gpuMs": 29.99,
+          "syncMs": 88,
+          "gpuMB": 258.8,
+          "texMB": 209.8,
+          "pixels": 372801
+        },
+        {
+          "stop": "ext:back",
+          "switchMs": 218,
+          "drawCalls": 35,
+          "triangles": 239258,
+          "gpuMs": 35.49,
+          "syncMs": 31,
+          "gpuMB": 258.8,
+          "texMB": 209.8,
+          "pixels": 372801
+        },
+        {
+          "stop": "ext:roof",
+          "switchMs": 213,
+          "drawCalls": 35,
+          "triangles": 239258,
+          "gpuMs": 20.78,
+          "syncMs": 17,
+          "gpuMB": 258.8,
+          "texMB": 209.8,
+          "pixels": 372801
+        },
+        {
+          "stop": "u45:living",
+          "switchMs": 18015,
+          "drawCalls": 44,
+          "triangles": 322870,
+          "gpuMs": 43.63,
+          "syncMs": 41,
+          "gpuMB": 307.1,
+          "texMB": 221.8,
+          "pixels": 372801
+        },
+        {
+          "stop": "u45:bedroom",
+          "switchMs": 324,
+          "drawCalls": 31,
+          "triangles": 171023,
+          "gpuMs": 22.39,
+          "syncMs": 24,
+          "gpuMB": 307.1,
+          "texMB": 221.8,
+          "pixels": 372801
+        },
+        {
+          "stop": "u45:kitchen",
+          "switchMs": 369,
+          "drawCalls": 34,
+          "triangles": 178462,
+          "gpuMs": 26.62,
+          "syncMs": 33,
+          "gpuMB": 307.1,
+          "texMB": 221.8,
+          "pixels": 372801
+        },
+        {
+          "stop": "u45:bath",
+          "switchMs": 308,
+          "drawCalls": 34,
+          "triangles": 189859,
+          "gpuMs": 33.99,
+          "syncMs": 42,
+          "gpuMB": 307.1,
+          "texMB": 221.8,
+          "pixels": 372801
+        },
+        {
+          "stop": "u45:lobby",
+          "switchMs": 584,
+          "drawCalls": 37,
+          "triangles": 200840,
+          "gpuMs": 26.86,
+          "syncMs": 27,
+          "gpuMB": 307.1,
+          "texMB": 221.8,
+          "pixels": 372801
+        },
+        {
+          "stop": "u45:plan",
+          "switchMs": 2304,
+          "drawCalls": 27,
+          "triangles": 159155,
+          "gpuMs": 18.89,
+          "syncMs": 31,
+          "gpuMB": 299.8,
+          "texMB": 227.2,
+          "pixels": 372801
+        },
+        {
+          "stop": "back:front",
+          "switchMs": 229,
+          "drawCalls": 35,
+          "triangles": 239258,
+          "gpuMs": 32.42,
+          "syncMs": 43,
+          "gpuMB": 299.8,
+          "texMB": 227.2,
+          "pixels": 372801
+        }
+      ]
+    },
+    {
+      "name": "Android_360x800_4x",
+      "label": "Emulated Mid Android 360x800 @2.75x (4x CPU)",
+      "profile": "low",
+      "texLevel": 1024,
+      "dpr": 1.1,
+      "canvas": [
+        396,
+        821
+      ],
+      "pixelsPerFrame": 325116,
+      "loadMs": 19266,
+      "avgRoomSwitchMs": 4214,
+      "gpuP50": 29.25,
+      "gpuP95": 51.99,
+      "syncP50": 41,
+      "syncP95": 67,
+      "peakTriangles": 322870,
+      "peakDrawCalls": 44,
+      "peakGpuMB": 302.9,
+      "peakTexMB": 224.6,
+      "errors": 0,
+      "stops": [
+        {
+          "stop": "ext:aerial",
+          "switchMs": 360,
+          "drawCalls": 35,
+          "triangles": 239258,
+          "gpuMs": 27.79,
+          "syncMs": 41,
+          "gpuMB": 254.6,
+          "texMB": 207.3,
+          "pixels": 325116
+        },
+        {
+          "stop": "ext:front",
+          "switchMs": 251,
+          "drawCalls": 35,
+          "triangles": 239258,
+          "gpuMs": 17.07,
+          "syncMs": 28,
+          "gpuMB": 254.6,
+          "texMB": 207.3,
+          "pixels": 325116
+        },
+        {
+          "stop": "ext:back",
+          "switchMs": 246,
+          "drawCalls": 35,
+          "triangles": 239258,
+          "gpuMs": 38.79,
+          "syncMs": 67,
+          "gpuMB": 254.6,
+          "texMB": 207.3,
+          "pixels": 325116
+        },
+        {
+          "stop": "ext:roof",
+          "switchMs": 305,
+          "drawCalls": 35,
+          "triangles": 239258,
+          "gpuMs": 35.1,
+          "syncMs": 50,
+          "gpuMB": 254.6,
+          "texMB": 207.3,
+          "pixels": 325116
+        },
+        {
+          "stop": "u45:living",
+          "switchMs": 18450,
+          "drawCalls": 44,
+          "triangles": 322870,
+          "gpuMs": 22.9,
+          "syncMs": 61,
+          "gpuMB": 302.9,
+          "texMB": 219.3,
+          "pixels": 325116
+        },
+        {
+          "stop": "u45:bedroom",
+          "switchMs": 502,
+          "drawCalls": 31,
+          "triangles": 171023,
+          "gpuMs": 29.25,
+          "syncMs": 47,
+          "gpuMB": 302.9,
+          "texMB": 219.3,
+          "pixels": 325116
+        },
+        {
+          "stop": "u45:kitchen",
+          "switchMs": 845,
+          "drawCalls": 34,
+          "triangles": 178462,
+          "gpuMs": 24.5,
+          "syncMs": 35,
+          "gpuMB": 302.9,
+          "texMB": 219.3,
+          "pixels": 325116
+        },
+        {
+          "stop": "u45:bath",
+          "switchMs": 393,
+          "drawCalls": 34,
+          "triangles": 189859,
+          "gpuMs": 36.6,
+          "syncMs": 41,
+          "gpuMB": 302.9,
+          "texMB": 219.3,
+          "pixels": 325116
+        },
+        {
+          "stop": "u45:lobby",
+          "switchMs": 879,
+          "drawCalls": 37,
+          "triangles": 200840,
+          "gpuMs": 51.99,
+          "syncMs": 34,
+          "gpuMB": 302.9,
+          "texMB": 219.3,
+          "pixels": 325116
+        },
+        {
+          "stop": "u45:plan",
+          "switchMs": 3310,
+          "drawCalls": 27,
+          "triangles": 159155,
+          "gpuMs": 10.86,
+          "syncMs": 25,
+          "gpuMB": 295.6,
+          "texMB": 224.6,
+          "pixels": 325116
+        },
+        {
+          "stop": "back:front",
+          "switchMs": 321,
+          "drawCalls": 35,
+          "triangles": 239258,
+          "gpuMs": 30.65,
+          "syncMs": 41,
+          "gpuMB": 295.6,
+          "texMB": 224.6,
+          "pixels": 325116
+        }
+      ]
+    }
+  ],
+  "gpuInventory": [
+    {
+      "tag": "matArrayB:4096",
+      "target": "2D_ARRAY",
+      "w": 4096,
+      "h": 4096,
+      "d": 9,
+      "levels": 13,
+      "format": "SRGB8_ALPHA8",
+      "gpuMB": 768,
+      "bytes": 805306356
+    },
+    {
+      "tag": "matArrayA:4096",
+      "target": "2D_ARRAY",
+      "w": 4096,
+      "h": 4096,
+      "d": 8,
+      "levels": 13,
+      "format": "SRGB8_ALPHA8",
+      "gpuMB": 682.667,
+      "bytes": 715827872
+    },
+    {
+      "tag": "atlas",
+      "target": "2D",
+      "w": 4096,
+      "h": 5120,
+      "d": 1,
+      "levels": 13,
+      "format": "RGBA",
+      "gpuMB": 106.667,
+      "bytes": 111848100
+    },
+    {
+      "tag": "skyPano:dusk",
+      "target": "2D",
+      "w": 8192,
+      "h": 2048,
+      "d": 1,
+      "levels": 14,
+      "format": "SRGB8_ALPHA8",
+      "gpuMB": 85.333,
+      "bytes": 89478492
+    },
+    {
+      "tag": "outlookCube:1280",
+      "target": "CUBE",
+      "w": 1280,
+      "h": 1280,
+      "d": 1,
+      "levels": 1,
+      "format": "RGBA16F",
+      "gpuMB": 75,
+      "bytes": 78643200
+    },
+    {
+      "tag": "shadow",
+      "target": "2D",
+      "w": 4096,
+      "h": 4096,
+      "d": 1,
+      "levels": 1,
+      "format": "DEPTH24",
+      "gpuMB": 64,
+      "bytes": 67108864
+    },
+    {
+      "tag": "rt:col:1920x1012",
+      "target": "2D",
+      "w": 1920,
+      "h": 1012,
+      "d": 1,
+      "levels": 1,
+      "format": "RGBA16F",
+      "gpuMB": 14.824,
+      "bytes": 15544320
+    },
+    {
+      "tag": "acc:ldr:1920x1012",
+      "target": "2D",
+      "w": 1920,
+      "h": 1012,
+      "d": 1,
+      "levels": 1,
+      "format": "RGBA16F",
+      "gpuMB": 14.824,
+      "bytes": 15544320
+    },
+    {
+      "tag": "acc:buf:1920x1012",
+      "target": "2D",
+      "w": 1920,
+      "h": 1012,
+      "d": 1,
+      "levels": 1,
+      "format": "RGBA16F",
+      "gpuMB": 14.824,
+      "bytes": 15544320
+    },
+    {
+      "tag": "acc:taa:1920x1012",
+      "target": "2D",
+      "w": 1920,
+      "h": 1012,
+      "d": 1,
+      "levels": 1,
+      "format": "RGBA16F",
+      "gpuMB": 14.824,
+      "bytes": 15544320
+    },
+    {
+      "tag": "roomCube:384",
+      "target": "CUBE",
+      "w": 384,
+      "h": 384,
+      "d": 1,
+      "levels": 9,
+      "format": "RGBA16F",
+      "gpuMB": 9,
+      "bytes": 9437088
+    },
+    {
+      "tag": "rt:dep:1920x1012",
+      "target": "2D",
+      "w": 1920,
+      "h": 1012,
+      "d": 1,
+      "levels": 1,
+      "format": "DEPTH24",
+      "gpuMB": 7.412,
+      "bytes": 7772160
+    },
+    {
+      "tag": "skyPano:night",
+      "target": "2D",
+      "w": 2048,
+      "h": 512,
+      "d": 1,
+      "levels": 12,
+      "format": "SRGB8_ALPHA8",
+      "gpuMB": 5.333,
+      "bytes": 5592412
+    },
+    {
+      "tag": "skyPano:day",
+      "target": "2D",
+      "w": 2048,
+      "h": 512,
+      "d": 1,
+      "levels": 12,
+      "format": "SRGB8_ALPHA8",
+      "gpuMB": 5.333,
+      "bytes": 5592412
+    },
+    {
+      "tag": "skyPano:studio",
+      "target": "2D",
+      "w": 2048,
+      "h": 512,
+      "d": 1,
+      "levels": 12,
+      "format": "SRGB8_ALPHA8",
+      "gpuMB": 5.333,
+      "bytes": 5592412
+    },
+    {
+      "tag": "skyCard:dusk",
+      "target": "2D",
+      "w": 1600,
+      "h": 614,
+      "d": 1,
+      "levels": 11,
+      "format": "RGBA",
+      "gpuMB": 4.995,
+      "bytes": 5237756
+    },
+    {
+      "tag": "occluder",
+      "target": "2D",
+      "w": 1024,
+      "h": 1024,
+      "d": 1,
+      "levels": 1,
+      "format": "DEPTH24",
+      "gpuMB": 4,
+      "bytes": 4194304
+    },
+    {
+      "tag": "occluderBot",
+      "target": "2D",
+      "w": 1024,
+      "h": 1024,
+      "d": 1,
+      "levels": 1,
+      "format": "DEPTH24",
+      "gpuMB": 4,
+      "bytes": 4194304
+    },
+    {
+      "tag": "skyVisDepth",
+      "target": "2D",
+      "w": 1024,
+      "h": 1024,
+      "d": 1,
+      "levels": 1,
+      "format": "DEPTH24",
+      "gpuMB": 4,
+      "bytes": 4194304
+    },
+    {
+      "tag": "extProbe0",
+      "target": "CUBE",
+      "w": 256,
+      "h": 256,
+      "d": 1,
+      "levels": 9,
+      "format": "RGBA16F",
+      "gpuMB": 4,
+      "bytes": 4194288
+    },
+    {
+      "tag": "extProbe1",
+      "target": "CUBE",
+      "w": 256,
+      "h": 256,
+      "d": 1,
+      "levels": 9,
+      "format": "RGBA16F",
+      "gpuMB": 4,
+      "bytes": 4194288
+    },
+    {
+      "tag": "rt:ao0:960x506",
+      "target": "2D",
+      "w": 960,
+      "h": 506,
+      "d": 1,
+      "levels": 1,
+      "format": "RGBA16F",
+      "gpuMB": 3.706,
+      "bytes": 3886080
+    },
+    {
+      "tag": "rt:ao1:960x506",
+      "target": "2D",
+      "w": 960,
+      "h": 506,
+      "d": 1,
+      "levels": 1,
+      "format": "RGBA16F",
+      "gpuMB": 3.706,
+      "bytes": 3886080
+    },
+    {
+      "tag": "rt:bloom0:960x506",
+      "target": "2D",
+      "w": 960,
+      "h": 506,
+      "d": 1,
+      "levels": 1,
+      "format": "RGBA16F",
+      "gpuMB": 3.706,
+      "bytes": 3886080
+    },
+    {
+      "tag": "rt:floorRefl:960x506",
+      "target": "2D",
+      "w": 960,
+      "h": 506,
+      "d": 1,
+      "levels": 1,
+      "format": "RGBA16F",
+      "gpuMB": 3.706,
+      "bytes": 3886080
+    },
+    {
+      "tag": "rt:mirrorRefl:960x506",
+      "target": "2D",
+      "w": 960,
+      "h": 506,
+      "d": 1,
+      "levels": 1,
+      "format": "RGBA16F",
+      "gpuMB": 3.706,
+      "bytes": 3886080
+    },
+    {
+      "tag": "skyCard:night",
+      "target": "2D",
+      "w": 1400,
+      "h": 354,
+      "d": 1,
+      "levels": 11,
+      "format": "RGBA",
+      "gpuMB": 2.52,
+      "bytes": 2642080
+    },
+    {
+      "tag": "floorAO",
+      "target": "2D",
+      "w": 512,
+      "h": 512,
+      "d": 1,
+      "levels": 1,
+      "format": "RGBA8",
+      "gpuMB": 1,
+      "bytes": 1048576
+    },
+    {
+      "tag": "rt:bloom1:480x253",
+      "target": "2D",
+      "w": 480,
+      "h": 253,
+      "d": 1,
+      "levels": 1,
+      "format": "RGBA16F",
+      "gpuMB": 0.927,
+      "bytes": 971520
+    },
+    {
+      "tag": "rt:bloom2:240x126",
+      "target": "2D",
+      "w": 240,
+      "h": 126,
+      "d": 1,
+      "levels": 1,
+      "format": "RGBA16F",
+      "gpuMB": 0.231,
+      "bytes": 241920
+    },
+    {
+      "tag": "rt:bloom3:120x63",
+      "target": "2D",
+      "w": 120,
+      "h": 63,
+      "d": 1,
+      "levels": 1,
+      "format": "RGBA16F",
+      "gpuMB": 0.058,
+      "bytes": 60480
+    },
+    {
+      "tag": "rt:bloom4:60x31",
+      "target": "2D",
+      "w": 60,
+      "h": 31,
+      "d": 1,
+      "levels": 1,
+      "format": "RGBA16F",
+      "gpuMB": 0.014,
+      "bytes": 14880
+    },
+    {
+      "tag": "untagged",
+      "target": "2D",
+      "w": 48,
+      "h": 48,
+      "d": 1,
+      "levels": 1,
+      "format": "RGBA8",
+      "gpuMB": 0.009,
+      "bytes": 9216
+    },
+    {
+      "tag": "rt:bloom5:30x15",
+      "target": "2D",
+      "w": 30,
+      "h": 15,
+      "d": 1,
+      "levels": 1,
+      "format": "RGBA16F",
+      "gpuMB": 0.003,
+      "bytes": 3600
+    },
+    {
+      "tag": "untagged",
+      "target": "CUBE",
+      "w": 1,
+      "h": 1,
+      "d": 1,
+      "levels": 1,
+      "format": "RGBA8",
+      "gpuMB": 0,
+      "bytes": 24
+    },
+    {
+      "tag": "untagged",
+      "target": "CUBE",
+      "w": 1,
+      "h": 1,
+      "d": 1,
+      "levels": 1,
+      "format": "RGBA8",
+      "gpuMB": 0,
+      "bytes": 24
+    },
+    {
+      "tag": "white1x1",
+      "target": "2D",
+      "w": 1,
+      "h": 1,
+      "d": 1,
+      "levels": 1,
+      "format": "RGBA8",
+      "gpuMB": 0,
+      "bytes": 4
+    }
+  ],
+  "flatGeometry": {
+    "exterior": {
+      "verts": 988494,
+      "cats": {
+        "trees": 15108,
+        "plants": 46296
+      }
+    },
+    "u3": {
+      "name": "3 BHK",
+      "verts": 640206,
+      "tris": 213402,
+      "cats": {
+        "curtains": 74100,
+        "walls": 125532,
+        "plants": 14352,
+        "upholstery": 177012,
+        "decor": 131148,
+        "bedding": 118062
+      }
+    },
+    "u35": {
+      "name": "3.5 BHK",
+      "verts": 663210,
+      "tris": 221070,
+      "cats": {
+        "curtains": 70824,
+        "walls": 126696,
+        "plants": 13932,
+        "upholstery": 204396,
+        "decor": 124836,
+        "bedding": 122526
+      }
+    },
+    "u4": {
+      "name": "4 BHK",
+      "verts": 769182,
+      "tris": 256394,
+      "cats": {
+        "curtains": 93204,
+        "walls": 147354,
+        "decor": 153588,
+        "plants": 14412,
+        "upholstery": 205860,
+        "bedding": 154764
+      }
+    },
+    "u45": {
+      "name": "4.5 BHK",
+      "verts": 774132,
+      "tris": 258044,
+      "cats": {
+        "curtains": 89424,
+        "walls": 157914,
+        "plants": 14472,
+        "upholstery": 179292,
+        "decor": 167724,
+        "bedding": 165306
+      }
+    },
+    "u45g": {
+      "name": "4.5 BHK Grand",
+      "verts": 857658,
+      "tris": 285886,
+      "cats": {
+        "curtains": 95892,
+        "walls": 173394,
+        "decor": 188424,
+        "upholstery": 220704,
+        "bedding": 165012,
+        "plants": 14232
+      }
+    },
+    "u55": {
+      "name": "5.5 BHK",
+      "verts": 902928,
+      "tris": 300976,
+      "cats": {
+        "curtains": 106848,
+        "walls": 181104,
+        "decor": 190308,
+        "upholstery": 208140,
+        "bedding": 202236,
+        "plants": 14292
+      }
+    },
+    "u45d": {
+      "name": "4.5 BHK Duplex",
+      "verts": 936954,
+      "tris": 312318,
+      "cats": {
+        "curtains": 127716,
+        "walls": 155718,
+        "plants": 19488,
+        "upholstery": 327060,
+        "decor": 144840,
+        "bedding": 162132
+      }
+    },
+    "u65d": {
+      "name": "6.5 BHK Duplex",
+      "verts": 1292340,
+      "tris": 430780,
+      "cats": {
+        "curtains": 155676,
+        "walls": 216042,
+        "plants": 19188,
+        "upholstery": 437676,
+        "decor": 219444,
+        "bedding": 244314
+      }
+    }
+  }
+}

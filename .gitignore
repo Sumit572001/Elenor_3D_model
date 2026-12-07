@@ -1,0 +1,4 @@
+tools/perf/node_modules/
+tools/perf/.chrome-profile/
+screenshots/
+*.tmp

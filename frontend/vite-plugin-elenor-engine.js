@@ -67,7 +67,7 @@ export default function elenorEngine({ root }) {
         body,
         '/* ===== exports ===== */',
         `const api = { ${all.join(', ')} };`,
-        "if (typeof navigator !== 'undefined' && (navigator.webdriver || /[?&]debug=1\\b/.test(location.search))) {",
+        "if (typeof navigator !== 'undefined' && (navigator.webdriver || /[?&]debug(=|&|$)/.test(location.search))) {",
         `  const g = { ${names.map(k => `${k}: () => ${k}`).join(', ')} };`,
         '  for (const k in g) if (!(k in window)) Object.defineProperty(window, k, { configurable: true, get: g[k] });',
         '}',

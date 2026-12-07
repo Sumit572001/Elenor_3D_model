@@ -69,14 +69,14 @@ function vframe(b, axis, px, cy, pc, w, h, band, d0, d1, r, c = XC.white, m = MA
   if (axis === 'x') b.push([0, 1, 0, 0, 0, 1, 1, 0, 0, px, cy, pc]); else b.push([1, 0, 0, 0, 0, 1, 0, 1, 0, pc, cy, px]);
   b.ring(outer, inner, d0, d1, c, m, prm); b.pop();
 }
-function palm(b, x, y, z, h, R) { if (SITE_MP && SITE.onRoad(x, z, 1)) return; photoTree(b, x, y, z, h * 1.55 + R() * 1.5, 4, R); return; // photographic palm crown (from the entrance rendition) on crossed cards
+function palm(b, x, y, z, h, R) { b.cat('trees', () => { if (SITE_MP && SITE.onRoad(x, z, 1)) return; photoTree(b, x, y, z, h * 1.55 + R() * 1.5, 4, R); return; // photographic palm crown (from the entrance rendition) on crossed cards
   b.cyl(x, y, z, .26, y + h, '#7B6449', MAT.PLAIN, 0, 8, .17);
   const rc = ATLAS.palm, W = 6.2 + R() * 1.2, Hh = W * 250 / 512, a0 = R() * Math.PI;
   for (let k = 0; k < 3; k++) { const a = a0 + k * Math.PI / 3, ux = [Math.cos(a) * W / 2, 0, Math.sin(a) * W / 2];
     const yb = y + h - Hh * .62, yt = yb + Hh;
     const P = [[x - ux[0], yb, z - ux[2]], [x + ux[0], yb, z + ux[2]], [x + ux[0], yt, z + ux[2]], [x - ux[0], yt, z - ux[2]]];
     const N = [V3.norm([-ux[0], .6, -ux[2]]), V3.norm([ux[0], .6, ux[2]]), V3.norm([ux[0], 1.2, ux[2]]), V3.norm([-ux[0], 1.2, -ux[2]])];
-    b.card(P, N, [1, 1, 1], MAT.PALM, 0, [[rc[0], rc[3]], [rc[2], rc[3]], [rc[2], rc[1]], [rc[0], rc[1]]]); }
+    b.card(P, N, [1, 1, 1], MAT.PALM, 0, [[rc[0], rc[3]], [rc[2], rc[3]], [rc[2], rc[1]], [rc[0], rc[1]]]); } });
 }
 function treeTint(R) { const g = .74 + R() * .3; return [g * (.9 + R() * .14), g, g * (.82 + R() * .16)]; }   // natural variation between neighbours
 const DBG_FLAGS = (typeof location !== 'undefined' && new URLSearchParams(location.search).get('dbg')) || '';   // test hooks: ?dbg=notrees
@@ -86,6 +86,7 @@ const TREES_IMP = [{"id":"island_tree_01","kind":"round","h":5.027,"hor":5.653,"
 function impTable() { const a = new Float32Array(24); TREES_IMP.forEach((t, i) => a.set([t.S[0], t.S[1], t.S[2], t.h / 2], i * 4)); return a; }
 const IMP_ON = !DBG_FLAGS.includes('cards');   // ?dbg=cards: the earlier crossed cards, for comparison
 function photoTree(b, x, y, z, h, s, R, tint) { if (DBG_FLAGS.includes('notrees')) return; const TC = tint || [1, 1, 1];
+  b.cat('trees', () => {
   if (IMP_ON) { const T = TREES_IMP[s], t = R() * 6.2832, q = R(); R(); b.imp(x, y, z, h / T.h, s, t, q, s === 4 && !tint ? [.56, .62, .5] : TC); return; } // crossed photographic views + a canopy top card (alpha-tested, cast alpha shadows)
   const T = TREE_SP[s], k = h / T.size[1], W = T.S * k, a0 = R() * Math.PI, yb = y + T.ymin * k, F = rc => [[rc[0], rc[3]], [rc[2], rc[3]], [rc[2], rc[1]], [rc[0], rc[1]]];
   for (let v = 0; v < 2; v++) { const a = a0 + v * Math.PI / 2, ux = [Math.cos(a) * W / 2, 0, Math.sin(a) * W / 2];
@@ -95,6 +96,7 @@ function photoTree(b, x, y, z, h, s, R, tint) { if (DBG_FLAGS.includes('notrees'
   const Wt = T.Stop * k / 2, yt = yb + T.size[1] * k * (T.kind === 'palm' ? .9 : .7), c = Math.cos(a0), sn = Math.sin(a0), up = [0, 1, 0];
   const Q = [[-Wt, Wt], [Wt, Wt], [Wt, -Wt], [-Wt, -Wt]].map(([u, w]) => [x + u * c - w * sn, yt, z + u * sn + w * c]);
   b.card(Q, [up, up, up, up], TC, MAT.PALM, 1, F(T.uv[2]));   // canopy-top card (shown only to views from above)
+  });
 }
 function tree(b, x, y, z, r, R, gold, lod, sp) { if (SITE_MP && SITE.onRoad(x, z, r * .8)) return;
   { const q = R(); const s = sp === 1 ? 3 : sp === 2 ? 2 : q < .55 ? 0 : q < .85 ? 1 : 3;   // scanned species at every distance
@@ -121,17 +123,19 @@ function tree(b, x, y, z, r, R, gold, lod, sp) { if (SITE_MP && SITE.onRoad(x, z
   if (lod === 2 && r > 3) b.canopy(x + r * .35, y + hh * .55, z - r * .25, r * .6, hh * .35, 5, mixc(c, '#1E3314', .2), R, ATLAS.leafA, null);
 }
 function grass(b, x0, z0, x1, z1, yf, n, R) { // crossed blade cards on existing lawns
+  b.cat('plants', () => {
   const rc = ATLAS.grass, U = [[rc[0], rc[3]], [rc[2], rc[3]], [rc[2], rc[1]], [rc[0], rc[1]]], up = [0, 1, 0];
   for (let i = 0; i < n; i++) { const x = x0 + R() * (x1 - x0), z = z0 + R() * (z1 - z0), y = typeof yf === 'function' ? yf(x, z) : yf;
     const s = .2 + R() * .18, h = .07 + R() * .1, a = R() * Math.PI, c = mixc('#5E8A2E', '#7E9E38', R());
     for (const k of [0, 1]) { const ang = a + k * Math.PI / 2, ux = Math.cos(ang) * s / 2, uz = Math.sin(ang) * s / 2;
-      b.card([[x - ux, y, z - uz], [x + ux, y, z + uz], [x + ux, y + h, z + uz], [x - ux, y + h, z - uz]], [up, up, up, up], c, MAT.GRASS, 0, U); } }
+      b.card([[x - ux, y, z - uz], [x + ux, y, z + uz], [x + ux, y + h, z + uz], [x - ux, y + h, z - uz]], [up, up, up, up], c, MAT.GRASS, 0, U); } } });
 }
 function shrub(b, x, y, z, r, R, flower) { // clipped shrub mound (a dense body with leaf cards over it), optionally flowering (bougainvillea / ixora style)
+  b.cat('plants', () => {
   const g = mixc('#34602A', '#4E7A30', R());
   b.ell(x, y + r * .42, z, r * .92, r * .5, r * .92, mixc(g, '#1A2E10', .3), MAT.LEAF);
   b.canopy(x, y + r * .52, z, r * .98, r * .5, 12, g, R, ATLAS.leafA, mixc(g, '#1A2E10', .45));
-  if (flower) b.canopy(x, y + r * .8, z, r * 1.0, r * .42, 9, flower, R, ATLAS.flower, null, 1);
+  if (flower) b.canopy(x, y + r * .8, z, r * 1.0, r * .42, 9, flower, R, ATLAS.flower, null, 1); });
 }
 function boxHoles(b, x0, z0, x1, z1, holes, y0, y1, c, m, prm) { // slab with rectangular openings (keeps pools recessed)
   const xs = [...new Set([x0, x1, ...holes.flatMap(h => [h[0], h[2]])])].filter(v => v >= x0 && v <= x1).sort((a, b) => a - b);
