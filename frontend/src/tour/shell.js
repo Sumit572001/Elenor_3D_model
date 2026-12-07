@@ -4,7 +4,8 @@ import ASSETS from '../engine/assets.json';
 import { tour, uiNotify } from './bridge.js';
 
 export const asset = p => (p && !/^(data:|https?:|\/)/.test(p) ? '/' + p : p);   // the manifest's paths are relative to the site root
-export const LOGO = asset(ASSETS.logo);
+const IS_PHONE_SHELL = typeof window !== 'undefined' && ((matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 600) || window.innerWidth < 600);
+export const LOGO = asset(IS_PHONE_SHELL && ASSETS.web ? 'assets/v11/core/phone/logo.png' : ASSETS.logo);
 export const PHONE = '+91 89564 19999';
 export const PHONE_HREF = 'tel:' + PHONE.replace(/\s/g, '');
 

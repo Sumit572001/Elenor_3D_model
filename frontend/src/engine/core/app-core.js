@@ -65,7 +65,7 @@ function flowerSprite(g, ox, oy, S) { // R = shading, G = petal mask
 }
 async function makeAtlas() {
   const [logo, motif] = await Promise.all([loadImg(ASSETS.logo), loadImg(ASSETS.motif)]);
-  const c0 = document.createElement('canvas'); c0.width = c0.height = 2048; const g = c0.getContext('2d'); g.scale(2, 2);
+  const c0 = document.createElement('canvas'); c0.width = c0.height = DEV.phone ? 1024 : 2048; const g = c0.getContext('2d'); if (!DEV.phone) g.scale(2, 2);
   // crown sign: the original NYATI channel-letter wordmark (traced from the brochure's vector logo)
   const [nw, lh] = await Promise.all([loadImg(ASSETS.nyatiWord), loadImg(ASSETS.logoHi)]);
   if (nw) { const sc = Math.min(984 / nw.width, 236 / nw.height); g.drawImage(nw, (1024 - nw.width * sc) / 2, (256 - nw.height * sc) / 2, nw.width * sc, nw.height * sc); }
@@ -88,7 +88,7 @@ async function makeAtlas() {
     for (let r = 0; r < 4; r++) g.drawImage(t, 512 - r * 140, 560 + r * 118, 1100, 155); }
   g.fillStyle = '#C7A553'; g.fillRect(560, 960, 416, 6);
   g.restore();
-  const AS = DEV.phone ? 1 : 2; const c = document.createElement('canvas'); c.width = 2048 * AS; c.height = 2560 * AS; /* + photo-tree band */ const G = c.getContext('2d'); G.scale(AS, AS); G.imageSmoothingQuality = 'high';
+  const AS = DEV.phone ? .5 : 2; const c = document.createElement('canvas'); c.width = Math.round(2048 * AS); c.height = Math.round(2560 * AS); /* + photo-tree band */ const G = c.getContext('2d'); G.scale(AS, AS); G.imageSmoothingQuality = 'high';
   G.drawImage(c0, 0, 0, 1024, 1024);
   if (window.__emblemSrc) { const L = window.__emblemSrc, E = window.__EMB || [0, 0, 1, 1]; G.drawImage(L, E[0], E[1], E[2], E[3], 8, 1544, 496, 496); }
   leafSprite(G, 1024, 0, 512, { n: 1100, len: .05, wid: .5, seed: 11 });
@@ -96,7 +96,7 @@ async function makeAtlas() {
   frondSprite(G, 1024, 512, 1024, 256); grassSprite(G, 1024, 768, 1024, 256); flowerSprite(G, 1536, 1024, 512);
   const [tc, ta, tp] = await Promise.all([loadImg(ASSETS.tex.canopy), loadImg(ASSETS.tex.aerial), loadImg(ASSETS.tex.palm)]);
   if (tc) G.drawImage(tc, 0, 1024, 512, 512); if (ta) G.drawImage(ta, 512, 1024, 512, 512); if (tp) G.drawImage(tp, 1024, 1024, 512, 250);
-  const tsrc = AS === 1 && ASSETS.tex.treesHalf || ASSETS.tex.trees, tt = tsrc && await loadImg(tsrc);   // smaller atlas: the half-size band they draw anyway
+  const tsrc = AS <= 1 && ASSETS.tex.treesHalf || ASSETS.tex.trees, tt = tsrc && await loadImg(tsrc);   // smaller atlas: the half-size band they draw anyway
   if (tt) G.drawImage(tt, 0, 2048, 2048, 512); else console.warn('atlas: photo-tree band missing');
   return c;
 }
@@ -104,11 +104,21 @@ async function makeAtlas() {
 /* ---------- materials and skies: progressive streaming (instant first view, detail sharpens in the background) ----------
    The same code serves the web build (URLs, cached by the service worker) and the single-file build (data URIs). */
 const DEV = (() => { const coarse = matchMedia('(pointer: coarse)').matches, sw = Math.min(screen.width, screen.height), mem = navigator.deviceMemory || 8;
+  const shortSide = Math.min(window.innerWidth || sw, window.innerHeight || screen.height);
+  const touchCap = (navigator.maxTouchPoints > 0) || shortSide < 900;
   const phone = (coarse && sw < 600) || window.innerWidth < 600, tablet = coarse && !phone, q = new URLSearchParams(location.search);
   let maxTex = phone ? 1024 : tablet ? 2048 : 4096; if (mem <= 4) maxTex = Math.min(maxTex, phone ? 1024 : 2048);
   if (phone && mem <= 3) maxTex = 512;   // 2–3 GB Android phones: the 1K set (~190 MB of GPU memory) is what gets them closed
   if (+q.get('tex')) maxTex = +q.get('tex');
-  return { phone, tablet, coarse, mem, maxTex, maxTex0: maxTex, sky: phone ? (mem <= 3 ? '2k' : '4k') : '8k' }; })();
+  // On phones (hosted build), swap UI/plan/core images to 50% variants (all <= 1024px)
+  if (phone && typeof ASSETS !== 'undefined' && ASSETS.web) {
+    const toPhone = u => typeof u === 'string' ? u.replace(/^(assets\/v11\/(?:core|img)\/)(?!phone\/)/, '$1phone/') : u;
+    ASSETS.logo = toPhone(ASSETS.logo); ASSETS.logoHi = toPhone(ASSETS.logoHi);
+    ASSETS.motif = toPhone(ASSETS.motif); ASSETS.nyatiWord = toPhone(ASSETS.nyatiWord);
+    if (ASSETS.tex) for (const k of Object.keys(ASSETS.tex)) if (k !== 'trees') ASSETS.tex[k] = toPhone(ASSETS.tex[k]);
+    if (ASSETS.img) for (const k of Object.keys(ASSETS.img)) ASSETS.img[k] = toPhone(ASSETS.img[k]);
+  }
+  return { phone, tablet, touchCap, coarse, mem, maxTex, maxTex0: maxTex, sky: phone ? '2k' : '8k' }; })();
 /* Memory guard. Safari closes a page that outgrows the memory of a 3–4 GB iPad or iPhone, and Chrome does the same on low-memory Android
    phones; the browser then reloads it. While the tour is on screen it notes the material size it runs (or is loading) at, and clears the note
    when the page is hidden or left. A note still there on the next visit means the last one was stopped while showing: from then on this
@@ -750,11 +760,14 @@ function qualityWatch(ft, ok, now) {
   else QUAL.slow = Math.max(0, QUAL.slow - ft * .5); }
 function setTier(t) {
   DEV.tier = t; P = Object.assign({}, PERF[t]);
-  if (DEV.phone) Object.assign(P, { cap: 1.1, budget: 1.1e6, msaa: 2, start: 4, accum: 8, tex: 1024 });
-  else if (DEV.tablet) Object.assign(P, { cap: 1.5, budget: 2.4e6, msaa: 2, start: 3, accum: 8 });
+  if (DEV.phone) Object.assign(P, { cap: 1.5, budget: 1.5e6, msaa: 2, start: 4, accum: 8, tex: 1024 });
+  else if (DEV.tablet) Object.assign(P, { cap: 1.5, budget: 2.6e6, msaa: 2, start: 3, accum: 8 });
+  else if (DEV.touchCap) P.cap = Math.min(P.cap, 1.5);
   DEV.maxTex = Math.min(DEV.maxTex0, P.tex);
   eng.aniso = t === 'low' && !DEV.phone ? 8 : 16;
-  if (!DEV.phone && !DEV.tablet) { const g = PROF_GPU[t]; eng.setShadowSize(g.shadow); eng.setCubeSize(g.cube); }   // sun shadow map and room capture sized per profile
+  if (DEV.phone) { eng.setShadowSize(1024); eng.setOccSize(512); eng.setCubeSize(256); }
+  else if (DEV.tablet) { eng.setShadowSize(2048); eng.setOccSize(1024); eng.setCubeSize(256); }
+  else { const g = PROF_GPU[t]; eng.setShadowSize(g.shadow); eng.setCubeSize(g.cube); }   // sun shadow map and room capture sized per profile
   document.documentElement.classList.toggle('lowfx', t === 'low' && !DEV.phone);
   eng.Q.lite = false; eng.Q.mirror = true;   // stills always get the full shading path and the mirror pass; motion frames follow the ladder
   { const ep = !(DEV.phone || t === 'low'); if (eng.Q.extProbe !== ep) { eng.Q.extProbe = ep; eng._prepKey = null; } }   // context reflection probes: capable devices only (sky reflections otherwise)
@@ -764,7 +777,8 @@ function setTier(t) {
 }
 const DBG_MODE = typeof location !== 'undefined' && new URLSearchParams(location.search).has('debug');
 const M = { lv: 0, ema: 0, good: 0, bad: 0, vs: 16.7, block: {}, fails: {}, skip: 0, camSig: '', sceneSig: '', moveT: -1e9, seen: false,
-  accN: 0, restT: 0, restMs: 0, drewRest: false, dirty: true, hold: 0, drew: false, idleT: 0, tq: null, tqBad: 0, qs: [], gpu: 0, gpuN: 0, gpuLast: 0, gpuSamples: [] };
+  accN: 0, restT: 0, restMs: 0, drewRest: false, dirty: true, hold: 0, drew: false, idleT: 0, tq: null, tqBad: 0, qs: [], gpu: 0, gpuN: 0, gpuLast: 0, gpuSamples: [],
+  dynDpr: null, moveFtEma: 0, slowMoveT: 0 };
 let TAA_ON = !/[?&]taa=off/.test(location.search);   // ?taa=off: motion frames without temporal anti-aliasing (for comparison)
 const HAL = i => { let a = 0, b = 0, f = .5, j = i + 1; while (j) { a += f * (j % 2); j = Math.floor(j / 2); f /= 2; } f = 1 / 3; j = i + 1; while (j) { b += f * (j % 3); j = Math.floor(j / 3); f /= 3; } return [a - .5, b - .5]; };
 // GPU timer (where the browser exposes it) measures motion frames (and all frames under ?debug) exactly; otherwise frame pacing is used
@@ -797,7 +811,9 @@ function governPace(ft, now) { // no GPU timer: the frame interval right after a
 // budget, so full screen on a large or high-density display costs no more than the profile allows
 let cssW = 0, cssH = 0;
 if (window.ResizeObserver) new ResizeObserver(en => { const r = en[en.length - 1].contentRect; cssW = r.width; cssH = r.height; }).observe(canvas);
-function resize() { const w = cssW || canvas.clientWidth, h = cssH || canvas.clientHeight; let dpr = Math.min(window.devicePixelRatio || 1, P.cap);
+function resize() { const w = cssW || canvas.clientWidth, h = cssH || canvas.clientHeight;
+  let cap = P.cap; if (DEV.touchCap) cap = Math.min(cap, 1.5); if (DEV.touchCap && M.dynDpr) cap = Math.min(cap, M.dynDpr);
+  let dpr = Math.min(window.devicePixelRatio || 1, cap);
   const px = w * h * dpr * dpr; if (px > P.budget) dpr *= Math.sqrt(P.budget / px);
   const cw = Math.max(1, Math.round(w * dpr)), ch = Math.max(1, Math.round(h * dpr));
   if (canvas.width !== cw || canvas.height !== ch) { canvas.width = cw; canvas.height = ch; M.dirty = true;
@@ -911,8 +927,20 @@ function glChipTick(now) {
   else if (!wait) chip(null, 0, 'gl');
 }
 function frame(now) {
-  const rawFt = now - last, dt = Math.min(.05, rawFt / 1000); last = now; S.idle += dt; resize(); resTick(dt); glChipTick(now);
-  if (M.drew) { M.drew = false; if (!M.tq) governPace(rawFt, now); }
+  const rawFt = now - last, dt = Math.min(.05, rawFt / 1000); last = now; S.idle += dt;
+  if (M.drew) {
+    M.drew = false;
+    if (!M.tq) governPace(rawFt, now);
+    if (DEV.touchCap && !STILL) {
+      M.moveFtEma = M.moveFtEma ? M.moveFtEma * .6 + rawFt * .4 : rawFt;
+      const effFt = (M.tq && M.gpu > 0) ? Math.max(M.moveFtEma, M.gpu) : M.moveFtEma;
+      if (effFt > 22.22) { M.slowMoveT += rawFt; if (M.slowMoveT > 45) M.dynDpr = 1.0; }
+    }
+  }
+  if (DEV.touchCap && M.dynDpr && (now - M.moveT >= (M.hold ? 700 : 160))) {
+    M.dynDpr = null; M.moveFtEma = 0; M.slowMoveT = 0;
+  }
+  resize(); resTick(dt); glChipTick(now);
   if (M.drewRest) { M.drewRest = false; if (rawFt < 1000) M.restMs = M.restMs ? M.restMs * .7 + rawFt * .3 : rawFt; }
   const roam = P.roam && !P.onBattery && !STILL;
   if (inertia.on && !flight) { const k = Math.exp(-dt * 4.2); inertia.x *= k; inertia.y *= k; const ix = inertia.x * dt, iy = inertia.y * dt;
@@ -993,7 +1021,7 @@ function frame(now) {
     const taa = TAA_ON ? (L.lite ? .2 : .1) : 0; if (moving) M.taaN = ((M.taaN || 0) + 1) % 8;
     const o = moving
       ? (DEV.phone
-          ? { scale: 0.65, samples: 2, noRefl: !!L.noRefl, noBloom: true, noAO: true, lite: true, keep: true, taa, jitter: taa ? HAL(M.taaN).map(v => v * .7) : null, taaReset: sceneChanged }
+          ? { scale: 1, samples: 2, noRefl: !!L.noRefl, noBloom: true, noAO: true, lite: true, keep: true, taa, jitter: taa ? HAL(M.taaN).map(v => v * .7) : null, taaReset: sceneChanged }
           : { scale: 1, samples: P.msaa, noRefl: false, noBloom: false, noAO: false, lite: false, keep: true, taa: 0, jitter: null, taaReset: sceneChanged })
       : { scale: 1, samples: P.msaa, jitter: M.accN ? HAL(M.accN) : null, accum: M.accN, fadeIn: 0 };
     eng.Q.spots = 24; eng.prepFrame = false;
@@ -1186,7 +1214,7 @@ function startDebugOverlay() {
   if ($('#debugHud')) return;
   const el = document.createElement('div');
   el.id = 'debugHud';
-  el.style.cssText = 'position:fixed;right:12px;top:76px;z-index:99998;width:320px;max-height:calc(100vh - 96px);overflow:auto;background:rgba(12,15,12,.88);border:1px solid rgba(199,165,83,.45);border-radius:6px;padding:10px 12px;color:#E9E6DD;font:11px/1.45 ui-monospace,Menlo,Consolas,monospace;box-shadow:0 8px 28px rgba(0,0,0,.45);backdrop-filter:blur(6px)';
+  el.style.cssText = 'position:fixed;right:12px;top:76px;z-index:99998;width:min(320px,calc(100vw - 24px));max-height:calc(100vh - 96px);overflow:auto;background:rgba(12,15,12,.88);border:1px solid rgba(199,165,83,.45);border-radius:6px;padding:10px 12px;color:#E9E6DD;font:11px/1.45 ui-monospace,Menlo,Consolas,monospace;box-shadow:0 8px 28px rgba(0,0,0,.45);backdrop-filter:blur(6px)';
   el.innerHTML = `<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:6px;border-bottom:1px solid rgba(255,255,255,.12);padding-bottom:6px">
     <b style="color:#E2C98A;letter-spacing:.04em">ELENOR ?DEBUG</b>
     <div style="display:flex;gap:4px">

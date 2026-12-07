@@ -11,6 +11,7 @@
   "license": "ISC",
   "type": "commonjs",
   "dependencies": {
-    "playwright-core": "^1.65.2"
+    "playwright-core": "^1.65.2",
+    "spectorjs": "^0.9.33"
   }
 }

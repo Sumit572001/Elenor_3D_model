@@ -23,9 +23,15 @@
 | **M0 Baseline** | iPad 820×1180 @2x (`low`, 2K) | Emulated | 60.38 / 71.66 | 729.5 | 847.2 | 59 | 522,907 | 130.5 / 178.2 | 2,051,640 | 20,663 | 5,180 | — |
 | **M0 Baseline** | iPhone 390×844 @3x (`low`, 1K) | Emulated | 60.38 / 71.66 | 227.2 | 307.1 | 44 | 322,870 | 29.5 / 43.6 | 372,801 | 15,096 | 3,920 | — |
 | **M0 Baseline** | Android 360×800 @2.75x 4×CPU (`low`, 1K) | Emulated | 60.38 / 71.66 | 224.6 | 302.9 | 44 | 322,870 | 29.3 / 52.0 | 325,116 | 19,266 | 4,214 | — |
+| **M1 DPR+Canvas** | Desktop 1920×1080 (`high`, 4K) | Real (Win Chrome / Iris Xe) | 62.56 / 71.66 | 1921.7 | 2164.6 | 59 | 686,478 | 161.0 / 243.6 | 1,943,040 | 21,270 | 3,999 | 0.9905–0.9948 (PASS) |
+| **M1 DPR+Canvas** | Laptop 1366×768 (`mid`, 2K) | Emulated | 62.56 / 71.66 | 732.0 | 876.8 | 54 | 643,201 | 75.6 / 119.5 | 956,200 | 16,549 | 6,386 | — |
+| **M1 DPR+Canvas** | iPad 820×1180 @2x (`low`, 2K) | Emulated | 62.56 / 71.66 | 749.2 | 889.5 | 59 | 522,907 | 144.9 / 206.2 | 2,051,640 | 18,899 | 4,595 | — |
+| **M1 DPR+Canvas** | iPhone 390×844 @3x (`low`, 1K) | Emulated | 62.56 / 71.66 | 182.0 | 266.4 | 44 | 322,870 | 45.6 / 76.0 *(rest 1.5×)* | 693,225 *(rest)* / 308,100 *(move 1×)* | 14,562 | 4,637 | — |
+| **M1 DPR+Canvas** | Android 360×800 @2.75x 4×CPU (`low`, 1K) | Emulated | 62.56 / 71.66 | 177.2 | 265.7 | 44 | 322,870 | 40.0 / 54.9 *(rest 1.5×)* | 604,260 *(rest)* / 268,920 *(move 1×)* | 18,605 | 4,656 | — |
 
 ### Visibly Worse List (Desktop Quality Guard)
 - **M0 Baseline:** *(Empty — no visual changes; all 10 desktop 1080p stops pass SSIM ≥ 0.99.)*
+- **M1 DPR+Canvas:** *(Empty — desktop cap 2 unchanged; all 10 desktop 1080p stops pass SSIM ≥ 0.99. On phones, rest stills are sharper at `1.5×` DPR vs M0's `1.1×`, adaptive `1.0×` while moving if `fps < 45`, `0` textures/FBOs > `2048²`, and Spector.js verified `585×1185 → 9×18` render-target chain.)*
 
 ---
 

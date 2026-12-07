@@ -11,9 +11,12 @@
 <link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/icon-192.png"><link rel="apple-touch-icon" href="/icon-192.png">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
 <!-- the opening view appears at once as a poster; the live 3D view replaces it after about 1.5 MB -->
-<link rel="preload" as="image" href="/poster_land.webp" media="(orientation: landscape)" fetchpriority="high">
-<link rel="preload" as="image" href="/poster_port.webp" media="(orientation: portrait)" fetchpriority="high">
-<link rel="preload" as="image" href="/assets/v11/core/logo.png">
+<link rel="preload" as="image" href="/poster_land.webp" media="(orientation: landscape) and (min-width: 600px)" fetchpriority="high">
+<link rel="preload" as="image" href="/poster_port.webp" media="(orientation: portrait) and (min-width: 600px)" fetchpriority="high">
+<link rel="preload" as="image" href="/poster_land_50.webp" media="(orientation: landscape) and (max-width: 599px)" fetchpriority="high">
+<link rel="preload" as="image" href="/poster_port_50.webp" media="(orientation: portrait) and (max-width: 599px)" fetchpriority="high">
+<link rel="preload" as="image" href="/assets/v11/core/logo.png" media="(min-width: 600px)">
+<link rel="preload" as="image" href="/assets/v11/core/phone/logo.png" media="(max-width: 599px)">
 <link rel="preload" as="fetch" href="/assets/v11/tex512.bin" crossorigin="anonymous" fetchpriority="high">
 <link rel="preload" as="fetch" href="/assets/v11/sky/dusk_2k.webp" crossorigin="anonymous">
 <!-- where the booking form sends requests and where availability is read from (the backend answers this file) -->

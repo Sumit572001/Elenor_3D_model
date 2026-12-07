@@ -1671,9 +1671,10 @@ class Engine {
     this.Q = { post: this.hdr, ssao: true, bloom: true, refl: true, cloudHQ: true, prepass: true, spots: 24, lite: this.mobile, mirror: !this.mobile };
     this.emptyVAO = gl.createVertexArray();
     this.shadowSize = Math.min(this.mobile ? 2048 : 4096, gl.getParameter(gl.MAX_TEXTURE_SIZE));
-    this.sh = this.depthTarget(this.shadowSize, 'shadow'); this.oc = this.depthTarget(1024, 'occluder');
+    this.occSize = 1024;
+    this.sh = this.depthTarget(this.shadowSize, 'shadow'); this.oc = this.depthTarget(this.occSize, 'occluder');
     // v6 interior light transport: bottom-surface occluder map, window-direction visibility map, floor contact bake, room reflection capture
-    this.oc2 = this.depthTarget(1024, 'occluderBot'); this.skyD = this.depthTarget(1024, 'skyVisDepth');
+    this.oc2 = this.depthTarget(this.occSize, 'occluderBot'); this.skyD = this.depthTarget(this.occSize, 'skyVisDepth');
     this.v6 = true; this.cubeSize = 0;
     this.aniso = this.mobile ? 4 : 16;
     this.white = this._tagTex(this.tex(1, 1, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, gl.NEAREST), 'white1x1');
@@ -2235,6 +2236,12 @@ class Engine {
   setShadowSize(n) { // sun shadow map (rendered once per view and time of day)
     const gl = this.gl; n = Math.min(n, gl.getParameter(gl.MAX_TEXTURE_SIZE)); if (this.shadowSize === n) return;
     gl.deleteTexture(this.sh.tex); gl.deleteFramebuffer(this.sh.fb); this.shadowSize = n; this.sh = this.depthTarget(n, 'shadow'); this._prepKey = null; this.gen = (this.gen || 0) + 1; }
+  setOccSize(n) { // interior occluder & sky visibility depth maps
+    const gl = this.gl; n = Math.min(n, gl.getParameter(gl.MAX_TEXTURE_SIZE)); if (this.occSize === n) return;
+    [this.oc, this.oc2, this.skyD].forEach(t => { if (t) { gl.deleteTexture(t.tex); gl.deleteFramebuffer(t.fb); } });
+    this.occSize = n;
+    this.oc = this.depthTarget(n, 'occluder'); this.oc2 = this.depthTarget(n, 'occluderBot'); this.skyD = this.depthTarget(n, 'skyVisDepth');
+    this._prepKey = null; this.gen = (this.gen || 0) + 1; }
   beginTexSet(n, size, extraB = 0) { // allocate a new albedo+height array pair at this resolution (the current set keeps rendering meanwhile)
     const gl = this.gl; const lv = Math.floor(Math.log2(size)) + 1; gl.getError();
     const mk = (k, tag) => { const t = this._tagTex(gl.createTexture(), tag); gl.bindTexture(gl.TEXTURE_2D_ARRAY, t); gl.texStorage3D(gl.TEXTURE_2D_ARRAY, lv, gl.SRGB8_ALPHA8, size, size, k); return t; };

@@ -133,6 +133,13 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{ou
 #loader::before{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(20,26,18,.05) 0%,rgba(20,26,18,.12) 45%,rgba(20,26,18,.78) 100%);pointer-events:none}
 #loader>*{position:relative}
 @media (orientation:portrait){#loader{background-image:url("/poster_port.webp")}}
+@media (max-width:599px),(pointer:coarse) and (max-height:599px){
+  #loader{background-image:url("/poster_land_50.webp")}
+  .hdr::after,#loader .mt,.book-side::after{background-image:url("/assets/v11/core/phone/motif.png")}
+}
+@media (max-width:599px) and (orientation:portrait),(pointer:coarse) and (max-height:599px) and (orientation:portrait){
+  #loader{background-image:url("/poster_port_50.webp")}
+}
 #hdChip{position:absolute;left:16px;bottom:calc(16px + env(safe-area-inset-bottom));z-index:6;display:flex;align-items:center;gap:10px;padding:7px 12px 7px 10px;border-radius:999px;background:rgba(17,22,16,.55);border:1px solid var(--line);font-size:10px;letter-spacing:.22em;text-transform:uppercase;color:var(--gold-lt);opacity:0;transform:translateY(6px);transition:opacity .4s,transform .4s;pointer-events:none}
 #hdChip.on{opacity:1;transform:none}
 #hdChip span{position:relative;width:46px;height:2px;background:rgba(255,255,255,.15);overflow:hidden}
