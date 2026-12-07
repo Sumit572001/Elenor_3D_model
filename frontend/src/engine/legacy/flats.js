@@ -58,8 +58,10 @@ const FX = {
       b.pillow(-w / 2 - .012, .575, .54, w / 2 + .012, .668, .74, .04, '#F8F5EF', MAT.FABRIC, 0, { ax: 1, puff: .014, side: .02, wr: .003, seed: sd + 3 });
       b.cloth(-w / 2 - .035, w / 2 + .035, l - .7, l - .14, .664, .22, .035, pal.throw, MAT.FABRIC, 0, { foot: false, seed: sd + 4, wr: .009 });   // knitted ochre throw
       for (const s of [-1, 1]) {
-        b.push(Builder.compose(Builder.T(s * w * .235, .71, .24), Builder.compose(Builder.RZ(s * .05), Builder.RX(-.5)))); b.pillow(-w * .2, -.06, -.19, w * .2, .06, .19, .06, '#FBF9F4', MAT.FABRIC, 0, { puff: .045, side: .012, wr: .006, seed: sd + 5 + (s > 0 ? 1 : 0) }); b.pop();
-        b.push(Builder.compose(Builder.T(s * w * .2, .73, .44), Builder.compose(Builder.RZ(-s * .06), Builder.RX(-1.15)))); b.pillow(-w * .13, -.055, -.17, w * .13, .055, .17, .055, pal.throw, MAT.VELVET, 0, { puff: .04, side: .01, wr: .004, seed: sd + 8 + (s > 0 ? 1 : 0) }); b.pop(); }
+        b.push(Builder.compose(Builder.T(s * w * .235, .71, .24), Builder.compose(Builder.RZ(s * .05), Builder.RX(-.5))));
+        b.inst('bp1:' + w, () => b.pillow(-w * .2, -.06, -.19, w * .2, .06, .19, .06, '#FBF9F4', MAT.FABRIC, 0, { puff: .045, side: .012, wr: .006, seed: b.useInst ? sd + 5 : sd + 5 + (s > 0 ? 1 : 0) }), 'bedding'); b.pop();
+        b.push(Builder.compose(Builder.T(s * w * .2, .73, .44), Builder.compose(Builder.RZ(-s * .06), Builder.RX(-1.15))));
+        b.inst('bp2:' + w + ':' + pal.throw, () => b.pillow(-w * .13, -.055, -.17, w * .13, .055, .17, .055, pal.throw, MAT.VELVET, 0, { puff: .04, side: .01, wr: .004, seed: b.useInst ? sd + 8 : sd + 8 + (s > 0 ? 1 : 0) }), 'bedding'); b.pop(); }
       b.push(Builder.compose(Builder.T(0, .7, .6), Builder.RX(-1.25))); b.pillow(-.17, -.05, -.11, .17, .05, .11, .045, mixc(pal.acc, '#FFFFFF', .2), MAT.VELVET, 0, { puff: .035, side: .008, wr: .003, seed: sd + 11 }); b.pop();
       // headboard (reference): fluted walnut panel across the bed, linen panels behind the nightstands, walnut surround
       const hw = Math.max(w / 2 + .3, ns + .3), fw = w / 2 + .06;
@@ -302,7 +304,7 @@ function drapes(b, o, alongX, sill, top, pal, spec) {
   b.cat('curtains', () => b.at(alongX ? c : f, 0, alongX ? f : c, ry, () => {
     const ta = Math.max(lim[0], -hl - .24), tb = Math.min(lim[1], hl + .24);
     b.box(ta, H - .035, .02, tb, H - .005, .12, '#2A2826', MAT.METAL, .5);   // recessed track
-    const w = clamp(hl * .22, .3, .55), k = typeof DEV !== 'undefined' && DEV.tier === 'low' ? 1.9 : 1;   // stacked width inside the opening (the view stays clear); low tier: coarser folds
+    const w = clamp(hl * .22, .3, .55), k = b.lowGeo ? 1.9 : 1;   // stacked width inside the opening (the view stays clear); low/phone: coarser folds
     for (const s of [-1, 1]) { const e0 = s < 0 ? ta : hl - w - .12, e1 = s < 0 ? -hl + w + .12 : tb; if (e1 - e0 < .12) continue;
       b.pleat(e0, e1, .045, .02, H - .05, .03, .09 * k, '#F2EDE4', MAT.SHEER, 0, Math.round(Math.abs(c) * 7 + 3 + s));
       const g0 = s < 0 ? ta : hl - w, g1 = s < 0 ? -hl + w : tb; if (g1 - g0 > .1) b.pleat(g0, g1, .095, .012, H - .05, .045, .15 * k, dc, MAT.VELVET, 0, Math.round(Math.abs(c) * 5 + 11 + s)); } }));
@@ -395,19 +397,22 @@ let MIRRORS = [];
 /* build the whole flat (every storey) into one builder; registries collected in plan coordinates */
 function buildFlat(u, opt = {}) {
   const spec = FLATS[u.id], pal = PALETTES[u.pal], R = RNG(u.id.length * 131 + 7);
+  const isLow = typeof DEV !== 'undefined' && (DEV.phone || DEV.tier === 'low');
   SPOTS = []; WINS = []; COVES = []; ALIGHTS = []; FLOORALB = .5; MIRROR = null; MIRRORS = [];
-  const b = new Builder(), L = [], levels = spec.levels || [spec], info = {}; b.zsep = true;
-  b.lod = opt.lod || .72;   // whole flats: slightly coarser upholstery tessellation keeps every stop light on modest GPUs
+  const b = new Builder(isLow, true), L = [], levels = spec.levels || [spec], info = {}; b.zsep = true;
+  b.lod = opt.lod || (isLow ? .38 : .72);   // whole flats: slightly coarser upholstery tessellation keeps every stop light on modest GPUs
   levels.forEach((lv, i) => {
     const y0 = lv.y || 0, o0 = b.o.length, t0 = b.t.length, c = [SPOTS.length, WINS.length, COVES.length, ALIGHTS.length, L.length, MIRRORS.length];
+    const ic = new Map(); if (b.insts) for (const [k, r] of b.insts) ic.set(k, r.list.length);
     const inf = buildLevel(b, L, lv, u, pal, R, 0, opt);
     b.cat('walls', () => {
       for (const r of lv.refuge || []) { b.box(r[0], -.12, r[1], r[2], 0, r[3], FIN.refuge.c, FIN.refuge.m, 0); if (!opt.cut) b.box(r[0], LVH - .15, r[1], r[2], LVH - .05, r[3], '#D9D6D0'); }
       for (const d of lv.ducts || []) { b.box(d[0], -.12, d[1], d[2], -.06, d[3], '#6E6A64'); }
     });
     flatItems(b, L, lv.items || [], pal, R);
-    if (y0) { // lift this storey: vertices and everything registered while building it
+    if (y0) { // lift this storey: vertices, instances and everything registered while building it
       for (const [buf, n0] of [[b.o, o0], [b.t, t0]]) { const A = buf.a; for (let k = n0 + 1; k < buf.length; k += 13) A[k] += y0; }
+      if (b.insts) for (const [k, r] of b.insts) for (let j = ic.get(k) || 0; j < r.list.length; j++) r.list[j][10] += y0;
       for (let k = c[0]; k < SPOTS.length; k++) SPOTS[k] = [SPOTS[k][0], SPOTS[k][1] + y0, SPOTS[k][2]];
       for (let k = c[1]; k < WINS.length; k++) WINS[k].q = WINS[k].q.map(p => [p[0], p[1] + y0, p[2]]);
       for (let k = c[2]; k < COVES.length; k++) COVES[k].y += y0;
@@ -426,12 +431,28 @@ function buildFlat(u, opt = {}) {
    The whole flat is built once per unit (plan metres). A stop is a camera plus the lighting region around it; the flat is
    turned by a multiple of 90° so the stop's main glazing faces −z (the interior light transport's window convention). */
 const FLATGEO = {}, FLATLRU = [];
+function _bakeInst(dst, src, X) {
+  for (let i = 0; i < src.length; i += 13) {
+    const x = src[i], y = src[i + 1], z = src[i + 2], nx = src[i + 3], ny = src[i + 4], nz = src[i + 5];
+    dst.push13(
+      X[0] * x + X[1] * y + X[2] * z + X[9], X[3] * x + X[4] * y + X[5] * z + X[10], X[6] * x + X[7] * y + X[8] * z + X[11],
+      X[0] * nx + X[1] * ny + X[2] * nz, X[3] * nx + X[4] * ny + X[5] * nz, X[6] * nx + X[7] * ny + X[8] * nz,
+      src[i + 6], src[i + 7], src[i + 8], src[i + 9], src[i + 10], src[i + 11], src[i + 12]
+    );
+  }
+}
 function flatGeo(u) {
-  if (FLATGEO[u.id]) return FLATGEO[u.id];
-  const t0 = performance.now(), r = buildFlat(u, {});
-  const g = { o: r.b.o.view().slice(), t: r.b.t.view().slice(), L: r.L, spots: r.spots, wins: r.wins, coves: r.coves, alights: r.alights, mirrors: r.mirrors, info: r.info, spec: r.spec, cats: r.b.catVerts };
-  FLATGEO[u.id] = g; FLATLRU.push(u.id); const keep = (typeof DEV !== 'undefined' && DEV.tier === 'low') ? 1 : 2; while (FLATLRU.length > keep) delete FLATGEO[FLATLRU.shift()];
-  console.log(`flat ${u.id}: ${((g.o.length + g.t.length) / 13) | 0} verts, ${(performance.now() - t0) | 0} ms`);
+  const isLow = typeof DEV !== 'undefined' && (DEV.phone || DEV.tier === 'low');
+  const fk = u.id + ':' + (isLow ? 'L' : 'H');
+  if (FLATGEO[fk]) return FLATGEO[fk];
+  const t0 = performance.now(), r = buildFlat(u, {}), insts = [];
+  if (r.b.insts) for (const rec of r.b.insts.values()) {
+    if (rec.list.length < 2) { const X = rec.list[0]; if (X) { if (rec.o) _bakeInst(r.b.o, rec.o, X); if (rec.t) _bakeInst(r.b.t, rec.t, X); } }
+    else insts.push(rec);
+  }
+  const g = { o: r.b.o.view().slice(), t: r.b.t.view().slice(), insts, L: r.L, spots: r.spots, wins: r.wins, coves: r.coves, alights: r.alights, mirrors: r.mirrors, info: r.info, spec: r.spec, cats: r.b.catVerts };
+  FLATGEO[fk] = g; FLATLRU.push(fk); const keep = (typeof DEV !== 'undefined' && DEV.tier === 'low') ? 1 : 2; while (FLATLRU.length > keep) delete FLATGEO[FLATLRU.shift()];
+  console.log(`flat ${fk}: ${((g.o.length + g.t.length) / 13) | 0} verts, ${insts.length} inst batches, ${(performance.now() - t0) | 0} ms`);
   return g;
 }
 const ROT = { 0: [1, 0, 0, 1], 90: [0, 1, -1, 0], 180: [-1, 0, 0, -1], 270: [0, -1, 1, 0] };   // (x, z) → (a x + b z, c x + d z)
@@ -439,6 +460,16 @@ function rotGeo(src, M) { if (M[0] === 1 && M[3] === 1) return src; const a = ne
   for (let i = 0; i < a.length; i += 13) { const x = a[i], z = a[i + 2], nx = a[i + 3], nz = a[i + 5];
     a[i] = M[0] * x + M[1] * z; a[i + 2] = M[2] * x + M[3] * z; a[i + 3] = M[0] * nx + M[1] * nz; a[i + 5] = M[2] * nx + M[3] * nz; }
   return a; }
+function rotInsts(insts, M) {
+  if (!insts || !insts.length) return [];
+  if (M[0] === 1 && M[3] === 1) return insts;
+  return insts.map(bt => ({ o: bt.o, t: bt.t, list: bt.list.map(X => [
+    M[0] * X[0] + M[1] * X[6], M[0] * X[1] + M[1] * X[7], M[0] * X[2] + M[1] * X[8],
+    X[3], X[4], X[5],
+    M[2] * X[0] + M[3] * X[6], M[2] * X[1] + M[3] * X[7], M[2] * X[2] + M[3] * X[8],
+    M[0] * X[9] + M[1] * X[11], X[10], M[2] * X[9] + M[3] * X[11]
+  ]) }));
+}
 function roomKey(g, p) { // registry position → room key on its storey
   for (const [k, v] of Object.entries(g.info)) { const r = v.r, y0 = v.y0 || 0;
     if (p[1] < y0 - .2 || p[1] > y0 + LVH + .2) continue;
@@ -486,17 +517,36 @@ function stopParams(u, key) {
     roomMin, roomMax, occMin, occMax, winZ, cam: { eye, target: P(st.target), fov: st.fov || 72 },
     dayExp: clamp(Math.pow(Math.max(Aw / A, 1e-3) / .09, -.6), .4, 1),   // double-height glass walls meter lower
     shadowMin: [occMin[0] - 1.5, -1, Math.min(occMin[2], winZ) - 3.5], shadowMax: [occMax[0] + 1.5, occMax[1] + .6, occMax[2] + 1] });
-  return { rot, params, geo: () => ({ o: rotGeo(g.o, M), t: rotGeo(g.t, M) }) };
+  const rKeys = Object.keys(g.info);
+  const roomBoxes = rKeys.map(rk => { const v = g.info[rk], y0 = v.y0 || 0, q0 = P([v.r[0], 0, v.r[1]]), q1 = P([v.r[2], 0, v.r[3]]);
+    return [[Math.min(q0[0], q1[0]), y0, Math.min(q0[2], q1[2])], [Math.max(q0[0], q1[0]), y0 + (v.H || CH), Math.max(q0[2], q1[2])]]; });
+  const visSet = new Set(rooms);
+  for (let li = 0; li < g.spec.levels.length; li++) {
+    const sfx = li ? '@' + li : '', lv = g.spec.levels[li];
+    for (const o of lv.ops || []) {
+      if (o.closed || o.t === 'main' || o.t === 'vent') continue;
+      const touchMain = rKeys.some(rk => main.includes(rk) && (g.info[rk].lv || 0) === li && o.r[2] >= g.info[rk].r[0] - .35 && o.r[0] <= g.info[rk].r[2] + .35 && o.r[3] >= g.info[rk].r[1] - .35 && o.r[1] <= g.info[rk].r[3] + .35);
+      if (!touchMain) continue;
+      for (const rk of rKeys) { const v = g.info[rk]; if ((v.lv || 0) !== li) continue;
+        if (o.r[2] >= v.r[0] - .35 && o.r[0] <= v.r[2] + .35 && o.r[3] >= v.r[1] - .35 && o.r[1] <= v.r[3] + .35) visSet.add(rk); }
+    }
+  }
+  let visLo = 0, visHi = 0;
+  rKeys.forEach((rk, i) => { if (visSet.has(rk)) { if (i < 32) visLo |= (1 << i); else visHi |= (1 << (i - 32)); } });
+  const hasWin = wins.length > 0;
+  return { rot, params, roomBoxes, visMask: [visLo, visHi], hasWin, geo: () => ({ o: rotGeo(g.o, M), t: rotGeo(g.t, M), insts: rotInsts(g.insts, M) }) };
 }
 
 /* ---------- 3D plan: the whole flat as a cut-away model on a plinth (duplex storeys side by side, as in the brochure) ---------- */
 let PLANCUT = 0;
 const PLANGEO = {};
 function planGeo(u) {
-  if (PLANGEO[u.id]) return PLANGEO[u.id];
+  const isLow = typeof DEV !== 'undefined' && (DEV.phone || DEV.tier === 'low');
+  const pk = u.id + ':' + (isLow ? 'L' : 'H');
+  if (PLANGEO[pk]) return PLANGEO[pk];
   const spec = FLATS[u.id], pal = PALETTES[u.pal], R = RNG(u.id.length * 131 + 7), cut = 1.45;
   SPOTS = []; WINS = []; COVES = []; ALIGHTS = []; FLOORALB = .5; MIRROR = null; MIRRORS = [];
-  const b = new Builder(), L = []; b.lod = .55; b.zsep = true; PLANCUT = cut; let ext = [1e9, 1e9, -1e9, -1e9]; const lv0 = [];
+  const b = new Builder(isLow, false), L = []; b.lod = isLow ? .28 : .55; b.zsep = true; PLANCUT = cut; let ext = [1e9, 1e9, -1e9, -1e9]; const lv0 = [];
   try {
     spec.levels.forEach((lv, i) => {
       const bx = lv.walls.reduce((a, w) => [Math.min(a[0], w[0]), Math.min(a[1], w[1]), Math.max(a[2], w[2]), Math.max(a[3], w[3])], [1e9, 1e9, -1e9, -1e9]);
@@ -512,14 +562,15 @@ function planGeo(u) {
   b.box(ext[0] - .45, -.62, ext[1] - .45, ext[2] + .45, -.125, ext[3] + .45, '#8C877F', MAT.PLAIN, .2);   // the model's plinth (floor slab cut at the plate edge)
   b.box(cx - 160, -.9, cz - 160, cx + 160, -.62, cz + 160, '#1A2130', MAT.PLAIN, 0);   // dark studio floor the model stands on
   const g = { o: b.o.view().slice(), t: b.t.view().slice(), ext, dz: lv0 };
-  for (const k in PLANGEO) delete PLANGEO[k]; PLANGEO[u.id] = g; return g;
+  for (const k in PLANGEO) delete PLANGEO[k]; PLANGEO[pk] = g; return g;
 }
 /* the residence as it stands in the tower: its own storey as a plan-exact cut-away (walls to 1.45 m), without the studio plinth or the
    neighbours' slabs. lite = the three residences beside the selected one: same walls, floors and fittings, coarser soft furnishings. */
 function towerGeo(u, lite, noItems) {
+  const isLow = typeof DEV !== 'undefined' && (DEV.phone || DEV.tier === 'low');
   const spec = FLATS[u.id], pal = PALETTES[u.pal], R = RNG(u.id.length * 131 + 7), cut = 1.45;
   SPOTS = []; WINS = []; COVES = []; ALIGHTS = []; FLOORALB = .5; MIRROR = null; MIRRORS = [];
-  const b = new Builder(), L = []; b.lod = lite ? .18 : .55; b.zsep = true; PLANCUT = cut;
+  const b = new Builder(isLow || lite, false), L = []; b.lod = lite ? .18 : (isLow ? .28 : .55); b.zsep = true; PLANCUT = cut;
   let extra = null;
   try { const lv = spec.levels[0]; buildLevel(b, L, lv, u, pal, R, 0, { cut });
     if (!noItems && !lite) flatItems(b, L, lv.items || [], pal, R);

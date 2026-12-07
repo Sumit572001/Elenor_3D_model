@@ -125,7 +125,8 @@ function tree(b, x, y, z, r, R, gold, lod, sp) { if (SITE_MP && SITE.onRoad(x, z
 function grass(b, x0, z0, x1, z1, yf, n, R) { // crossed blade cards on existing lawns
   b.cat('plants', () => {
   const rc = ATLAS.grass, U = [[rc[0], rc[3]], [rc[2], rc[3]], [rc[2], rc[1]], [rc[0], rc[1]]], up = [0, 1, 0];
-  for (let i = 0; i < n; i++) { const x = x0 + R() * (x1 - x0), z = z0 + R() * (z1 - z0), y = typeof yf === 'function' ? yf(x, z) : yf;
+  const cnt = b.lowGeo ? Math.max(1, Math.round(n * .35)) : n;
+  for (let i = 0; i < cnt; i++) { const x = x0 + R() * (x1 - x0), z = z0 + R() * (z1 - z0), y = typeof yf === 'function' ? yf(x, z) : yf;
     const s = .2 + R() * .18, h = .07 + R() * .1, a = R() * Math.PI, c = mixc('#5E8A2E', '#7E9E38', R());
     for (const k of [0, 1]) { const ang = a + k * Math.PI / 2, ux = Math.cos(ang) * s / 2, uz = Math.sin(ang) * s / 2;
       b.card([[x - ux, y, z - uz], [x + ux, y, z + uz], [x + ux, y + h, z + uz], [x - ux, y + h, z - uz]], [up, up, up, up], c, MAT.GRASS, 0, U); } } });
@@ -134,8 +135,8 @@ function shrub(b, x, y, z, r, R, flower) { // clipped shrub mound (a dense body 
   b.cat('plants', () => {
   const g = mixc('#34602A', '#4E7A30', R());
   b.ell(x, y + r * .42, z, r * .92, r * .5, r * .92, mixc(g, '#1A2E10', .3), MAT.LEAF);
-  b.canopy(x, y + r * .52, z, r * .98, r * .5, 12, g, R, ATLAS.leafA, mixc(g, '#1A2E10', .45));
-  if (flower) b.canopy(x, y + r * .8, z, r * 1.0, r * .42, 9, flower, R, ATLAS.flower, null, 1); });
+  b.canopy(x, y + r * .52, z, r * .98, r * .5, b.lowGeo ? 6 : 12, g, R, ATLAS.leafA, mixc(g, '#1A2E10', .45));
+  if (flower) b.canopy(x, y + r * .8, z, r * 1.0, r * .42, b.lowGeo ? 4 : 9, flower, R, ATLAS.flower, null, 1); });
 }
 function boxHoles(b, x0, z0, x1, z1, holes, y0, y1, c, m, prm) { // slab with rectangular openings (keeps pools recessed)
   const xs = [...new Set([x0, x1, ...holes.flatMap(h => [h[0], h[2]])])].filter(v => v >= x0 && v <= x1).sort((a, b) => a - b);
@@ -146,7 +147,8 @@ function boxHoles(b, x0, z0, x1, z1, holes, y0, y1, c, m, prm) { // slab with re
 
 /* ======================= EXTERIOR ======================= */
 function buildExterior() {
-  const b = new Builder(), R = RNG(20260211);
+  const isLow = typeof DEV !== 'undefined' && (DEV.phone || DEV.tier === 'low');
+  const b = new Builder(isLow), R = RNG(20260211);
   /* levels and depth from the architect's DWG (sections A-A…E-E, typical floor plan) and the SketchUp model: ground floor RL 99.30 = y 0,
      stilt RL 102.50, residential 1st floor RL 107.10, 3.30 m floor to floor up to the 32nd floor (RL 209.40), terrace RL 212.70;
      main body 23.55 m facade to facade (balcony edges 28.7 m), length ≈ 79.3–80.1 m */
@@ -826,7 +828,8 @@ const F = {
     for (let i = 0; i < n; i++) { const a = -w / 2 + aw + i * cw;
       b.pillow(a + .004, .4, .19, a + cw - .004, .53, d - .01, .035, cl, MAT.FABRIC, 0, { puff: .012, side: .008, sag: .008, wr: .002, seed: sd + 10 + i });
       b.push(Builder.RX(-.14, a + cw / 2, .52, .2)); b.pillow(-cw / 2 + .008, 0, -.09, cw / 2 - .008, .36, .09, .05, cl, MAT.FABRIC, 0, { ax: 2, puff: .025, side: .012, wr: .003, seed: sd + 20 + i }); b.pop(); }
-    const P = (px, rz, rx, wd, cc, s) => { b.push(Builder.compose(Builder.T(px, .72, .35), Builder.compose(Builder.RZ(rz), Builder.RX(rx)))); b.pillow(-wd / 2, -wd / 2, -.06, wd / 2, wd / 2, .06, .05, cc, MAT.VELVET, 0, { ax: 2, puff: .045, side: .01, wr: .004, seed: s }); b.pop(); };
+    const P = (px, rz, rx, wd, cc, s) => { b.push(Builder.compose(Builder.T(px, .72, .35), Builder.compose(Builder.RZ(rz), Builder.RX(rx))));
+      b.inst('sc:' + wd + ':' + cc, () => b.pillow(-wd / 2, -wd / 2, -.06, wd / 2, wd / 2, .06, .05, cc, MAT.VELVET, 0, { ax: 2, puff: .045, side: .01, wr: .004, seed: b.useInst ? 1 : s })); b.pop(); };
     P(-w / 2 + aw + .26, .1, -.2, .44, acc, sd + 30); P(w / 2 - aw - .26, -.1, -.2, .44, acc, sd + 31);
     if (w > 1.9) P(-w / 2 + aw + .66, -.06, -.24, .4, mixc(c, '#8C8174', .3), sd + 32); if (w > 2.4) P(w / 2 - aw - .66, .06, -.24, .4, mixc(c, '#8C8174', .3), sd + 33); }); },
   armchair(b, x, y, z, ry, c, acc, low) { b.at(x, y, z, ry, () => { // lounge chair: slim arms, loose seat cushion, tapered walnut legs
@@ -845,13 +848,16 @@ const F = {
     b.box(x - w / 2 + .14, .016, z - d / 2 + .14, x + w / 2 - .14, .0175, z + d / 2 - .14, mixc(c, '#FFFFFF', .2), MAT.FABRIC);
     b.box(x - w / 2 + .22, .0175, z - d / 2 + .22, x + w / 2 - .22, .018, z + d / 2 - .22, c, MAT.FABRIC); },
   plant(b, x, z, h, pot = '#D9D3C8', R = RNG(Math.round(x * 97 + z * 13))) { // potted fiddle-leaf fig: stems with broad leathery leaves
-    b.cyl(x, 0, z, .24, .55, pot, MAT.CERAMIC, 0, 18, .19); b.cyl(x, .5, z, .2, .53, '#3A2E22', MAT.PLAIN, 0, 14);
-    for (let s = 0; s < 3; s++) { const ang = R() * 6.283, lean = .06 + R() * .12, top = .55 + h * (.72 + R() * .28);
-      const sx = x + Math.cos(ang) * .05, sz = z + Math.sin(ang) * .05, tx = sx + Math.cos(ang) * lean, tz = sz + Math.sin(ang) * lean;
-      b.tube([[sx, .52, sz], [(sx + tx) / 2 + (R() - .5) * .04, (.52 + top) / 2, (sz + tz) / 2 + (R() - .5) * .04], [tx, top, tz]], .008, '#5A4632', MAT.PLAIN, 0, 6);
-      const nl = 8 + Math.floor(R() * 5);
-      for (let i = 0; i < nl; i++) { const t = .3 + .7 * i / (nl - 1), py = .52 + (top - .52) * t;
-        leaf(b, sx + (tx - sx) * t, py, sz + (tz - sz) * t, R() * 6.283, .25 + R() * .55 + (t > .9 ? .5 : 0), (.17 + R() * .09) * (h > 1 ? 1 : .8), mixc('#2E4A26', '#46652F', R()), R); } } },
+    const mk = (cx, cz, rp) => { const st = b.lowGeo ? 2 : 3;
+      b.cyl(cx, 0, cz, .24, .55, pot, MAT.CERAMIC, 0, 18, .19); b.cyl(cx, .5, cz, .2, .53, '#3A2E22', MAT.PLAIN, 0, 14);
+      for (let s = 0; s < st; s++) { const ang = rp() * 6.283, lean = .06 + rp() * .12, top = .55 + h * (.72 + rp() * .28);
+        const sx = cx + Math.cos(ang) * .05, sz = cz + Math.sin(ang) * .05, tx = sx + Math.cos(ang) * lean, tz = sz + Math.sin(ang) * lean;
+        b.tube([[sx, .52, sz], [(sx + tx) / 2 + (rp() - .5) * .04, (.52 + top) / 2, (sz + tz) / 2 + (rp() - .5) * .04], [tx, top, tz]], .008, '#5A4632', MAT.PLAIN, 0, 6);
+        const nl0 = 8 + Math.floor(rp() * 5), nl = b.lowGeo ? Math.max(4, Math.round(nl0 * .5)) : nl0;
+        for (let i = 0; i < nl; i++) { const t = .3 + .7 * i / (nl - 1), py = .52 + (top - .52) * t;
+          leaf(b, sx + (tx - sx) * t, py, sz + (tz - sz) * t, rp() * 6.283, .25 + rp() * .55 + (t > .9 ? .5 : 0), (.17 + rp() * .09) * (h > 1 ? 1 : .8), mixc('#2E4A26', '#46652F', rp()), rp); } } };
+    if (b.lowGeo && b.useInst) b.at(x, 0, z, 0, () => b.inst('pl:' + Math.round(h * 10) + ':' + pot, () => mk(0, 0, RNG(Math.round(h * 100) + 17)), 'plants'));
+    else mk(x, z, R); },
   lamp(b, x, z, h, L, metal = '#B8925A') { b.cyl(x, 0, z, .17, .03, '#2A2826', MAT.METAL, .3, 18); b.cyl(x, .03, z, .014, h - .3, metal, MAT.METAL, .2, 8);
     b.cyl(x, h - .38, z, .22, h, '#F4E6CC', MAT.SHADE, 1.0, 20, .18); L.push({ p: [x, h - .25, z], c: [1, .86, .72], k: .55, night: true, t: 1 }); },
   tlamp(b, x, y, z, L) { // white ceramic table lamp with a linen drum shade (reference bedroom)
@@ -870,11 +876,11 @@ const F = {
     b.box(xa, H - .03, z - .02, xb, H, z + .1, '#2A2826', MAT.METAL, .5);
     b.pleat(xa, xb, z + .045, .015, H - .05, .022, .1, c, MAT.SHEER, 0, Math.round(Math.abs(xa) * 7 + 3)); },
   drape(b, xa, xb, z, H, c) { b.pleat(xa, xb, z + .058, .008, H - .05, .036, .15, c, MAT.VELVET, 0, Math.round(Math.abs(xa) * 5 + 11)); },
-  chair(b, x, z, ry, c, wood) { b.at(x, 0, z, ry, () => { // upholstered dining chair: curved tub back, slim splayed bronze legs (sitter faces local −z)
-    const sd = Math.round(Math.abs(x * 37 + z * 11)) + 2, leg = '#3B302A';
+  chair(b, x, z, ry, c, wood) { b.at(x, 0, z, ry, () => b.inst('ch:' + c, () => { // upholstered dining chair: curved tub back, slim splayed bronze legs (sitter faces local −z)
+    const sd = b.useInst ? 2 : Math.round(Math.abs(x * 37 + z * 11)) + 2, leg = '#3B302A';
     for (const [a, e] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) b.tube([[a * .17, .44, e * .16], [a * .2, 0, e * .195]], .011, leg, MAT.METAL, .5, 8);
     b.pillow(-.24, .43, -.23, .24, .53, .2, .035, c, MAT.FABRIC, 0, { puff: .012, side: .008, sag: .006, wr: .002, seed: sd, n: 2 });
-    arcShell(b, 0, .5, 0, .235, .055, -1.3, 1.3, a => .2 + .14 * Math.pow(Math.cos(a * .95), 2), c, MAT.FABRIC, 0, 14); }); },
+    arcShell(b, 0, .5, 0, .235, .055, -1.3, 1.3, a => .2 + .14 * Math.pow(Math.cos(a * .95), 2), c, MAT.FABRIC, 0, 14); })); },
   dining(b, cx, cz, len, alongX, pal, L, H) {
     const hw = alongX ? len / 2 : .52, hd = alongX ? .52 : len / 2;
     b.rbox(cx - hw, .73, cz - hd, cx + hw, .79, cz + hd, .015, '#EDE8E0', MAT.MARBLE, 1.5);
@@ -934,24 +940,27 @@ const F = {
 
 /* curved upholstered shell (tub-chair back): arc of radius R around (cx, cz) from angle a0 to a1 (0 = +z), thickness t, height h(a), rounded top */
 function arcShell(b, cx, y0, cz, R, t, a0, a1, h, c, m, prm, M) {
+  if (b.lowGeo) M = Math.max(6, Math.round(M * .5));
+  const kr = b.lowGeo ? 2 : 4;
   const P = (a, r, y) => [cx + Math.sin(a) * r, y, cz + Math.cos(a) * r], Nr = a => [Math.sin(a), 0, Math.cos(a)];
   for (let i = 0; i < M; i++) { const u0 = a0 + (a1 - a0) * i / M, u1 = a0 + (a1 - a0) * (i + 1) / M, h0 = h(u0), h1 = h(u1), ro = R + t / 2, ri = R - t / 2;
     b.card([P(u0, ro, y0), P(u1, ro, y0), P(u1, ro, y0 + h1), P(u0, ro, y0 + h0)], [Nr(u0), Nr(u1), Nr(u1), Nr(u0)], c, m, prm, [[0, 0], [1, 0], [1, 1], [0, 1]]);
     const ni = a => V3.scl(Nr(a), -1); b.card([P(u1, ri, y0), P(u0, ri, y0), P(u0, ri, y0 + h0), P(u1, ri, y0 + h1)], [ni(u1), ni(u0), ni(u0), ni(u1)], c, m, prm, [[0, 0], [1, 0], [1, 1], [0, 1]]);
     b.quad([P(u0, ri, y0), P(u1, ri, y0), P(u1, ro, y0), P(u0, ro, y0)], [0, -1, 0], c, m, prm);
-    for (let k = 0; k < 4; k++) { const f0 = k / 4 * Math.PI, f1 = (k + 1) / 4 * Math.PI, rp = (u, f) => R + Math.cos(f) * t / 2, yp = (hh, f) => y0 + hh + Math.sin(f) * t / 2;
+    for (let k = 0; k < kr; k++) { const f0 = k / kr * Math.PI, f1 = (k + 1) / kr * Math.PI, rp = (u, f) => R + Math.cos(f) * t / 2, yp = (hh, f) => y0 + hh + Math.sin(f) * t / 2;
       const nn = (u, f) => V3.add(V3.scl(Nr(u), Math.cos(f)), [0, Math.sin(f), 0]);
       b.card([P(u0, rp(u0, f0), yp(h0, f0)), P(u1, rp(u1, f0), yp(h1, f0)), P(u1, rp(u1, f1), yp(h1, f1)), P(u0, rp(u0, f1), yp(h0, f1))], [nn(u0, f0), nn(u1, f0), nn(u1, f1), nn(u0, f1)], c, m, prm, [[0, 0], [1, 0], [1, 1], [0, 1]]); } }
   for (const [u, s] of [[a0, -1], [a1, 1]]) { const nE = V3.scl([Math.cos(u), 0, -Math.sin(u)], s), hh = h(u);
     b.quad([P(u, R - t / 2, y0), P(u, R + t / 2, y0), P(u, R + t / 2, y0 + hh + t / 2), P(u, R - t / 2, y0 + hh + t / 2)], nE, c, m, prm); } }
 /* white flower arrangement (reference dining table): a loose dome of blooms with a few leaves */
 function bouquet(b, x, y, z, R) {
-  for (let i = 0; i < 16; i++) { const a = R() * 6.283, r = Math.sqrt(R()) * .13, h = Math.sqrt(Math.max(0, 1 - (r / .15) ** 2)) * .09;
+  const nb = b.lowGeo ? 6 : 16, nl = b.lowGeo ? 3 : 7;
+  for (let i = 0; i < nb; i++) { const a = R() * 6.283, r = Math.sqrt(R()) * .13, h = Math.sqrt(Math.max(0, 1 - (r / .15) ** 2)) * .09;
     b.ell(x + Math.cos(a) * r, y + h, z + Math.sin(a) * r, .034, .026, .034, mixc('#F6F1E8', '#EFE3D0', R()), MAT.FABRIC, 0, 8, 5); }
-  for (let i = 0; i < 7; i++) leaf(b, x, y - .02, z, R() * 6.283, .1 + R() * .3, .1 + R() * .05, '#3E5A2E', R); }
+  for (let i = 0; i < nl; i++) leaf(b, x, y - .02, z, R() * 6.283, .1 + R() * .3, .1 + R() * .05, '#3E5A2E', R); }
 /* leaf blade from (px, py, pz): azimuth az, elevation el, length L; broad oval with a soft midrib fold and a drooping tip */
 function leaf(b, px, py, pz, az, el, L, c, R) {
-  const d = [Math.cos(el) * Math.cos(az), Math.sin(el), Math.cos(el) * Math.sin(az)], s = V3.norm(V3.cross(d, [0, 1, 0])), up = V3.cross(s, d), ns = 5, fold = .25 + R() * .2;
+  const d = [Math.cos(el) * Math.cos(az), Math.sin(el), Math.cos(el) * Math.sin(az)], s = V3.norm(V3.cross(d, [0, 1, 0])), up = V3.cross(s, d), ns = b.lowGeo ? 2 : 5, fold = .25 + R() * .2;
   const pt = (t, v) => { const w = L * .32 * Math.pow(Math.sin(Math.PI * Math.min(1, t * .92 + .04)), .75), droop = -L * .35 * t * t;
     return [px + d[0] * L * t + s[0] * w * v + up[0] * (droop - Math.abs(v) * w * fold), py + d[1] * L * t + up[1] * (droop - Math.abs(v) * w * fold), pz + d[2] * L * t + s[2] * w * v + up[2] * (droop - Math.abs(v) * w * fold)]; };
   for (let i = 0; i < ns; i++) { const t0 = i / ns, t1 = (i + 1) / ns;

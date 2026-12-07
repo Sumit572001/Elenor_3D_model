@@ -28,10 +28,16 @@
 | **M1 DPR+Canvas** | iPad 820×1180 @2x (`low`, 2K) | Emulated | 62.56 / 71.66 | 749.2 | 889.5 | 59 | 522,907 | 144.9 / 206.2 | 2,051,640 | 18,899 | 4,595 | — |
 | **M1 DPR+Canvas** | iPhone 390×844 @3x (`low`, 1K) | Emulated | 62.56 / 71.66 | 182.0 | 266.4 | 44 | 322,870 | 45.6 / 76.0 *(rest 1.5×)* | 693,225 *(rest)* / 308,100 *(move 1×)* | 14,562 | 4,637 | — |
 | **M1 DPR+Canvas** | Android 360×800 @2.75x 4×CPU (`low`, 1K) | Emulated | 62.56 / 71.66 | 177.2 | 265.7 | 44 | 322,870 | 40.0 / 54.9 *(rest 1.5×)* | 604,260 *(rest)* / 268,920 *(move 1×)* | 18,605 | 4,656 | — |
+| **M2 Geometry+Cull** | Desktop 1920×1080 (`high`, 4K) | Real (Win Chrome / Iris Xe) | 62.57 / 71.66 | 1921.7 | 2159.6 | 551 | 506,921 | 144.33 / 201.81 | 1,943,040 | 27,109 | 3,544 | 0.9903–0.9948 (PASS) |
+| **M2 Geometry+Cull** | Laptop 1366×768 (`mid`, 2K) | Emulated | 62.57 / 71.66 | 732.0 | 871.8 | 551 | 506,921 | 69.12 / 100.70 | 956,200 | 17,838 | 5,260 | — |
+| **M2 Geometry+Cull** | iPad 820×1180 @2x (`low`, 2K) | Emulated | 62.57 / 71.66 | 749.2 | 862.4 | 235 | **148,470** | 147.54 / 172.32 | 2,051,640 | 20,544 | 4,376 | — |
+| **M2 Geometry+Cull** | iPhone 390×844 @3x (`low`, 1K) | Emulated | 62.57 / 71.66 | 182.0 | 246.6 | 230 | **141,310** *(rooms 39k–106k)* | 48.72 / 65.03 *(rest 1.5×)* | 693,225 *(rest)* / 308,100 *(move 1×)* | 15,136 | 4,410 | — |
+| **M2 Geometry+Cull** | Android 360×800 @2.75x 4×CPU (`low`, 1K) | Emulated | 62.57 / 71.66 | 177.2 | 238.6 | 230 | **140,095** | 46.49 / 66.00 *(rest 1.5×)* | 604,260 *(rest)* / 268,920 *(move 1×)* | 17,855 | 4,406 | — |
 
 ### Visibly Worse List (Desktop Quality Guard)
 - **M0 Baseline:** *(Empty — no visual changes; all 10 desktop 1080p stops pass SSIM ≥ 0.99.)*
 - **M1 DPR+Canvas:** *(Empty — desktop cap 2 unchanged; all 10 desktop 1080p stops pass SSIM ≥ 0.99. On phones, rest stills are sharper at `1.5×` DPR vs M0's `1.1×`, adaptive `1.0×` while moving if `fps < 45`, `0` textures/FBOs > `2048²`, and Spector.js verified `585×1185 → 9×18` render-target chain.)*
+- **M2 Geometry+Cull:** *(Empty — desktop `high`/`mid` tessellation unchanged; all 10 desktop 1080p stops pass SSIM 0.9903–0.9948 ≥ 0.99. On phones, peak triangles drawn cut from `322,870` to `141,310` (`ext`) and `39,456–106,354` across rooms (`< 250k` target achieved) via per-profile `lowGeo`, hardware instancing for repeated furniture/cushions/pillows/plants, room-merged material buffers, closed-room culling, and `hasWin` exterior skip when inside rooms without exterior glazing. Optional Blender normal bake skipped — Windows host without Blender.)*
 
 ---
 

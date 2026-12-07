@@ -76,7 +76,27 @@ class FBuf { // growable Float32 vertex stream (13 floats per vertex)
   some(f) { for (let i = 0; i < this.length; i++) if (f(this.a[i])) return true; return false; }
 }
 class Builder {
-  constructor() { this.o = new FBuf(1 << 18); this.t = new FBuf(1 << 12); this.X = null; this.stack = []; this.catVerts = {}; this._catStack = []; }
+  constructor(lowGeo, useInst) { this.o = new FBuf(1 << 18); this.t = new FBuf(1 << 12); this.X = null; this.stack = []; this.catVerts = {}; this._catStack = []; this.lowGeo = !!lowGeo; this.useInst = !!useInst; this.insts = null; }
+  inst(key, fn, cat) {
+    if (!this.useInst) { if (cat) this.cat(cat, fn); else fn(); return; }
+    if (!this.insts) this.insts = new Map();
+    let rec = this.insts.get(key);
+    if (!rec) {
+      const o0 = new FBuf(1 << 11), t0 = new FBuf(1 << 10);
+      const sv = [this.o, this.t, this.X, this.stack, this._catStack];
+      this.o = o0; this.t = t0; this.X = null; this.stack = []; this._catStack = [];
+      try { fn(); }
+      finally { [this.o, this.t, this.X, this.stack, this._catStack] = sv; }
+      rec = { o: o0.length ? o0.view().slice() : null, t: t0.length ? t0.view().slice() : null, list: [], cat: cat || null };
+      this.insts.set(key, rec);
+    }
+    const X = this.X || [1,0,0, 0,1,0, 0,0,1, 0,0,0];
+    rec.list.push(X.slice());
+    if (cat) {
+      const v = ((rec.o ? rec.o.length : 0) + (rec.t ? rec.t.length : 0)) / 13;
+      this.catVerts[cat] = (this.catVerts[cat] || 0) + v;
+    }
+  }
   cat(name, fn) {
     const o0 = this.o.length, t0 = this.t.length;
     const node = { name, child: 0 };
@@ -182,7 +202,7 @@ class Builder {
     if (x0 > x1) [x0, x1] = [x1, x0]; if (y0 > y1) [y0, y1] = [y1, y0]; if (z0 > z1) [z0, z1] = [z1, z0];
     const C = [(x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2], h = [(x1 - x0) / 2, (y1 - y0) / 2, (z1 - z0) / 2];
     r = Math.max(1e-4, Math.min(r, h[0], h[1], h[2]) * .999); const ii = h.map(v => v - r);
-    const L = k => [-h[k], -(ii[k] + r * .62), -ii[k], ii[k], ii[k] + r * .62, h[k]];
+    const L = this.lowGeo ? (k => [-h[k], -ii[k], ii[k], h[k]]) : (k => [-h[k], -(ii[k] + r * .62), -ii[k], ii[k], ii[k] + r * .62, h[k]]);
     c = col(c); const arr = TRANSPARENT.has(m) ? this.t : this.o;
     const vert = q => { const inn = [clamp(q[0], -ii[0], ii[0]), clamp(q[1], -ii[1], ii[1]), clamp(q[2], -ii[2], ii[2])];
       let n = [q[0] - inn[0], q[1] - inn[1], q[2] - inn[2]]; const l = Math.hypot(n[0], n[1], n[2]); n = l > 1e-7 ? [n[0] / l, n[1] / l, n[2] / l] : null;
@@ -203,7 +223,7 @@ class Builder {
     const C = [(x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2], h = [(x1 - x0) / 2, (y1 - y0) / 2, (z1 - z0) / 2];
     r = Math.max(1e-3, Math.min(r, h[0], h[1], h[2]) * .98); const ii = h.map(v => Math.max(v - r, 1e-4));
     const puff = o.puff == null ? Math.min(h[1] * .3, .025) : o.puff, side = o.side == null ? puff * .45 : o.side;
-    const sag = o.sag || 0, wr = o.wr == null ? .0025 : o.wr, sd = (o.seed || 1) * 13.7, n = o.n || Math.max(3, Math.round(6 * (this.lod || 1))), top = o.top == null ? 1 : o.top, ax = o.ax == null ? 1 : o.ax;
+    const sag = o.sag || 0, wr = o.wr == null ? .0025 : o.wr, sd = (o.seed || 1) * 13.7, n0 = o.n || Math.max(3, Math.round(6 * (this.lod || 1))), n = this.lowGeo ? Math.max(1, Math.round(n0 * .45)) : n0, top = o.top == null ? 1 : o.top, ax = o.ax == null ? 1 : o.ax;
     const F = (p) => {
       const q = [p[0] * h[0], p[1] * h[1], p[2] * h[2]];
       const inn = [clamp(q[0], -ii[0], ii[0]), clamp(q[1], -ii[1], ii[1]), clamp(q[2], -ii[2], ii[2])];
@@ -221,7 +241,9 @@ class Builder {
     c = col(c); const arr = TRANSPARENT.has(m) ? this.t : this.o;
     for (let a = 0; a < 3; a++) for (const s of [-1, 1]) {
       const b1 = (a + 1) % 3, b2 = (a + 2) % 3;
-      const g = k => { const e = ii[k] / h[k]; const pts = [-1, -(e + (1 - e) * .55)]; for (let i = 0; i <= n; i++) pts.push(-e + 2 * e * i / n); pts.push(e + (1 - e) * .55, 1); return pts; };
+      const g = this.lowGeo
+        ? (k => { const e = ii[k] / h[k]; const pts = [-1]; for (let i = 0; i <= n; i++) pts.push(-e + 2 * e * i / n); pts.push(1); return pts; })
+        : (k => { const e = ii[k] / h[k]; const pts = [-1, -(e + (1 - e) * .55)]; for (let i = 0; i <= n; i++) pts.push(-e + 2 * e * i / n); pts.push(e + (1 - e) * .55, 1); return pts; });
       const A = g(b1), B = g(b2);
       const P = A.map(u => B.map(v => { const p = [0, 0, 0]; p[a] = s; p[b1] = u; p[b2] = v; return p; }));
       const pos = P.map(row => row.map(F));
@@ -240,7 +262,7 @@ class Builder {
   /* pleated fabric panel hanging in the x–y plane at depth z (sheers and drapes); pleats deepen toward the hem */
   pleat(xa, xb, z, y0, y1, amp, per, c, m, prm = 0, seed = 1) {
     c = col(c); const arr = TRANSPARENT.has(m) ? this.t : this.o;
-    const nx = Math.max(8, Math.round((xb - xa) / per * 10)), ny = 14, ph = seed * 1.7;
+    const nx = this.lowGeo ? Math.max(5, Math.round((xb - xa) / per * 5)) : Math.max(8, Math.round((xb - xa) / per * 10)), ny = this.lowGeo ? 4 : 14, ph = seed * 1.7;
     const F = (x, y) => { const t = (y1 - y) / (y1 - y0); const k = (x - xa) / per;
       const wv = Math.sin(k * 6.2832 + ph + .5 * vnoise(k * .7 + seed, t * 2)) * (.82 + .3 * vnoise(k * 1.3 + seed * 3, 1.7));
       const a = amp * (.7 + .45 * t) * (.92 + .08 * Math.sin(x * 3.1 + seed));
@@ -270,7 +292,7 @@ class Builder {
       const lump = (vnoise(s * 3.1 + seed, t * 3.1) - .5) * wr + (vnoise(s * 7.3 + seed * 2, t * 6.1) - .5) * wr * .4;
       const crease = -.007 * Math.exp(-Math.pow((s * .75 - t * .55 + .4 * Math.sin(seed * 1.3)) * 8, 2)) - .005 * Math.exp(-Math.pow((s * .5 + t * .8 - 1.1 - .3 * Math.cos(seed)) * 9, 2));
       return [cxm + sg * xa + sg * fx * (hx > 0 ? 1 : 0), yt - dy + (lump + crease) * onTop + lump * .25, zz + fz + (hz > 0 ? .01 * hang : 0)]; };
-    const stp = .04 / (this.lod || 1), ns = Math.max(16, Math.round(Ls * 2 / stp)), nt = Math.max(12, Math.round(Lt / stp)), P = [], N = [];
+    const stp = (this.lowGeo ? .115 : .04) / (this.lod || 1), ns = Math.max(this.lowGeo ? 8 : 16, Math.round(Ls * 2 / stp)), nt = Math.max(this.lowGeo ? 6 : 12, Math.round(Lt / stp)), P = [], N = [];
     for (let i = 0; i <= ns; i++) { P.push([]); N.push([]); const s = -Ls + 2 * Ls * i / ns;
       for (let j = 0; j <= nt; j++) { const t = Lt * j / nt; P[i].push(F(s, t)); const e = .003;
         const du = V3.sub(F(s + e, t), F(s - e, t)), dv = V3.sub(F(s, t + e), F(s, Math.max(0, t - e))); N[i].push(V3.norm(V3.cross(dv, du))); } }
@@ -279,6 +301,7 @@ class Builder {
   }
   /* surface of revolution from an (r, y) profile, optionally elliptical (sx, sz), smooth normals */
   lathe(cx, cy, cz, prof, c, m = 0, prm = 0, seg = 32, sx = 1, sz = 1) {
+    if (this.lowGeo) seg = Math.max(10, Math.round(seg * .45));
     c = col(c); const arr = TRANSPARENT.has(m) ? this.t : this.o; const n = prof.length;
     const tn = prof.map((p, i) => { const a = prof[Math.max(0, i - 1)], b2 = prof[Math.min(n - 1, i + 1)]; const dr = b2[0] - a[0], dy = b2[1] - a[1]; const l = Math.hypot(dr, dy) || 1; return [dy / l, -dr / l]; });
     for (let i = 0; i < seg; i++) { const a0 = i / seg * Math.PI * 2, a1 = (i + 1) / seg * Math.PI * 2;
@@ -287,6 +310,7 @@ class Builder {
         for (const k of [0, 2, 1, 0, 3, 2]) this._v(arr, V[k][0][0], V[k][0][1], V[k][0][2], V[k][1][0], V[k][1][1], V[k][1][2], c, m, prm, 0, 0); } } }
   /* tube swept along a polyline (spouts, rails, handles) */
   tube(pts, r, c, m = MAT.METAL, prm = 0, seg = 12) {
+    if (this.lowGeo) seg = Math.max(5, Math.round(seg * .5));
     c = col(c); const arr = TRANSPARENT.has(m) ? this.t : this.o; const n = pts.length;
     const T = pts.map((p, i) => V3.norm(V3.sub(pts[Math.min(n - 1, i + 1)], pts[Math.max(0, i - 1)])));
     let up = Math.abs(T[0][1]) > .9 ? [1, 0, 0] : [0, 1, 0]; const fr = [];
@@ -296,6 +320,7 @@ class Builder {
       for (let k = 0; k < seg; k++) { const Q = [A[k], A[k + 1], B[k + 1], B[k]]; for (const j of [0, 1, 2, 0, 2, 3]) this._v(arr, Q[j][0][0], Q[j][0][1], Q[j][0][2], Q[j][1][0], Q[j][1][1], Q[j][1][2], c, m, prm, 0, 0); } }
     for (const [i, s] of [[0, -1], [n - 1, 1]]) { const A = ring(i); const tn = V3.scl(T[i], s); for (let k = 0; k < seg; k++) this.tri(pts[i], A[s > 0 ? k : k + 1][0], A[s > 0 ? k + 1 : k][0], tn, c, m, prm); } }
   cyl(cx, y0, cz, r0, y1, c, m = 0, prm = 0, seg = 16, r1 = null, caps = true) {
+    if (this.lowGeo) seg = Math.max(7, Math.round(seg * .45));
     if (r1 === null) r1 = r0; c = col(c); const slope = (r0 - r1) / Math.max(1e-4, (y1 - y0));
     for (let i = 0; i < seg; i++) {
       const a0 = i / seg * Math.PI * 2, a1 = (i + 1) / seg * Math.PI * 2;
@@ -309,6 +334,7 @@ class Builder {
     }
   }
   ell(cx, cy, cz, rx, ry, rz, c, m = 0, prm = 0, sg = 12, rg = 8) {
+    if (this.lowGeo) { sg = Math.max(6, Math.round(sg * .5)); rg = Math.max(4, Math.round(rg * .5)); }
     c = col(c); const arr = TRANSPARENT.has(m) ? this.t : this.o;
     const pt = (i, j) => { const th = j / rg * Math.PI, ph = i / sg * Math.PI * 2; const sx = Math.sin(th) * Math.cos(ph), sy = Math.cos(th), sz = Math.sin(th) * Math.sin(ph);
       const n = V3.norm([sx / rx, sy / ry, sz / rz]); return [[cx + sx * rx, cy + sy * ry, cz + sz * rz], n]; };
@@ -582,10 +608,13 @@ vec3 impPos(vec3 base, vec3 nd, vec2 mt, vec2 tv, out vec2 uvA, out vec2 uvB, ou
   return wp; }`;
 const VS_MAIN = `#version 300 es
 layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNrm; layout(location=2) in vec3 aCol; layout(location=3) in vec2 aMat; layout(location=4) in vec2 aUV;
-uniform mat4 uVP, uLVP, uOVP, uSVP, uModel; uniform vec3 uSunDir;
+layout(location=5) in vec4 aI0; layout(location=6) in vec4 aI1; layout(location=7) in vec4 aI2;
+uniform mat4 uVP, uLVP, uOVP, uSVP, uModel; uniform vec3 uSunDir; uniform float uInstOn;
 out vec3 vPos; out vec3 vNrm; out vec3 vCol; out vec2 vMat; out vec2 vUV; out vec4 vLP; out vec4 vOP; out vec4 vSP; out vec4 vImp;
 invariant gl_Position;` + GLSL_IMP + `
-void main(){ vec3 wp=(uModel*vec4(aPos,1.)).xyz, wn=mat3(uModel)*aNrm; vImp=vec4(0.);
+void main(){
+  mat4 M = uInstOn > .5 ? uModel * mat4(aI0.x,aI1.x,aI2.x,0., aI0.y,aI1.y,aI2.y,0., aI0.z,aI1.z,aI2.z,0., aI0.w,aI1.w,aI2.w,1.) : uModel;
+  vec3 wp=(M*vec4(aPos,1.)).xyz, wn=mat3(M)*aNrm; vImp=vec4(0.);
   if(aMat.x>41.5&&aMat.x<42.5){ vec2 a,b; vec4 im; float S; wp=impPos(wp,aNrm,aMat,aUV,a,b,im,S); vPos=wp; vNrm=vec3(b,0.); vCol=aCol; vMat=aMat; vUV=a; vImp=im;
     vLP=uLVP*vec4(wp+uSunDir*S*.5,1.); vOP=uOVP*vec4(wp,1.); vSP=uSVP*vec4(wp,1.); gl_Position=uVP*vec4(wp,1.); return; }
   vPos=wp; vNrm=wn; vCol=aCol; vMat=aMat; vUV=aUV; vLP=uLVP*vec4(wp+wn*.04,1.); vOP=uOVP*vec4(wp+wn*.1,1.); vSP=uSVP*vec4(wp+wn*.06,1.); gl_Position=uVP*vec4(wp,1.); }`;
@@ -1312,11 +1341,14 @@ void main(){
 
 const VS_SHADOW = `#version 300 es
 layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNrm; layout(location=3) in vec2 aMat; layout(location=4) in vec2 aUV;
-uniform mat4 uLVP, uModel; out vec3 vPos; out vec3 vN; out vec2 vUV; out vec2 vMat; out vec4 vImp;
+layout(location=5) in vec4 aI0; layout(location=6) in vec4 aI1; layout(location=7) in vec4 aI2;
+uniform mat4 uLVP, uModel; uniform float uInstOn; out vec3 vPos; out vec3 vN; out vec2 vUV; out vec2 vMat; out vec4 vImp;
 invariant gl_Position;` + GLSL_IMP + `
-void main(){ vec3 wp=(uModel*vec4(aPos,1.)).xyz; vImp=vec4(0.);
+void main(){
+  mat4 M = uInstOn > .5 ? uModel * mat4(aI0.x,aI1.x,aI2.x,0., aI0.y,aI1.y,aI2.y,0., aI0.z,aI1.z,aI2.z,0., aI0.w,aI1.w,aI2.w,1.) : uModel;
+  vec3 wp=(M*vec4(aPos,1.)).xyz; vImp=vec4(0.);
   if(aMat.x>41.5&&aMat.x<42.5){ vec2 a,b; vec4 im; float S; wp=impPos(wp,aNrm,aMat,aUV,a,b,im,S); vPos=wp; vN=vec3(b,0.); vMat=aMat; vUV=a; vImp=im; gl_Position=uLVP*vec4(wp,1.); return; }
-  vPos=wp; vN=mat3(uModel)*aNrm; vMat=aMat; vUV=aUV; gl_Position=uLVP*vec4(wp,1.); }`;
+  vPos=wp; vN=mat3(M)*aNrm; vMat=aMat; vUV=aUV; gl_Position=uLVP*vec4(wp,1.); }`;
 const FS_SHADOW = `#version 300 es
 precision highp float; precision highp sampler2D; precision highp sampler2DArray; in vec3 vPos; in vec3 vN; in vec2 vUV; in vec2 vMat; in vec4 vImp; uniform float uMaxY,uMinY,uMinZ,uDown,uPre,uTexOn; uniform vec3 uCamP; uniform vec4 uCut,uCutB; uniform sampler2D uAtlas; uniform sampler2DArray uTB; out vec4 o;
 void main(){ int id=int(vMat.x+.5);
@@ -2177,22 +2209,156 @@ class Engine {
     const mats = new Set(); for (let i = 9; i < f32.length; i += 13) mats.add(Math.round(f32[i]));   // which material programs it needs
     return { vao, buf, count, segs, mats: [...mats] };
   }
-  /* exterior-lit geometry: triangles regrouped by material group (each group keeps its own order), one contiguous range per group,
-     drawn base surfaces first and overlays after (MAT_GROUPS order) */
-  uploadGrouped(f32) {
-    if (this.mono) return this.upload(f32);
+  /* exterior-lit geometry: triangles regrouped by material group and 45 m floor cells for frustum culling (each group keeps MAT_GROUPS order) */
+  uploadGrouped(f32, cell = 45) {
+    if (this.mono) return this.uploadChunked(f32, cell);
     const nT = (f32.length / 39) | 0, NG = MAT_GROUPS.length, cnt = new Array(NG).fill(0), gt = new Uint8Array(nT);
     for (let t = 0; t < nT; t++) { const g = MAT_GROUP_OF[Math.round(f32[t * 39 + 9]) & 255]; gt[t] = g; cnt[g]++; }
     const start = []; let acc = 0; for (let g = 0; g < NG; g++) { start.push(acc); acc += cnt[g]; }
-    const out = new Float32Array(nT * 39), fill = start.slice();
-    for (let t = 0; t < nT; t++) { const g = gt[t]; out.set(f32.subarray(t * 39, t * 39 + 39), fill[g] * 39); fill[g]++; }
-    const geo = this.upload(out); geo.groups = start.map((s0, g) => ({ first: s0 * 3, count: cnt[g] * 3 })); return geo;
+    const tmp = new Float32Array(nT * 39), fill = start.slice();
+    for (let t = 0; t < nT; t++) { const g = gt[t]; tmp.set(f32.subarray(t * 39, t * 39 + 39), fill[g] * 39); fill[g]++; }
+    const out = new Float32Array(nT * 39);
+    const groups = start.map((s0, g) => {
+      const c = cnt[g]; if (!c) return { first: s0 * 3, count: 0, chunks: null };
+      if (c < 48) { out.set(tmp.subarray(s0 * 39, (s0 + c) * 39), s0 * 39);
+        const mn = [1e9, 1e9, 1e9], mx = [-1e9, -1e9, -1e9];
+        for (let t = 0; t < c; t++) { const o = (s0 + t) * 39, imp = Math.round(tmp[o + 9]) === MAT.IMP;
+          for (let v = 0; v < 3; v++) { const q = o + v * 13; for (let a = 0; a < 3; a++) { const p = tmp[q + a]; if (p < mn[a]) mn[a] = p; if (p > mx[a]) mx[a] = p; } }
+          if (imp) { mn[0] -= 14; mn[2] -= 14; mx[0] += 14; mx[1] += 24; mx[2] += 14; } }
+        return { first: s0 * 3, count: c * 3, chunks: [{ first: s0 * 3, count: c * 3, min: mn, max: mx }] }; }
+      let x0 = 1e9, z0 = 1e9;
+      for (let t = 0; t < c; t++) { const o = (s0 + t) * 39; x0 = Math.min(x0, tmp[o], tmp[o + 13], tmp[o + 26]); z0 = Math.min(z0, tmp[o + 2], tmp[o + 15], tmp[o + 28]); }
+      const ckey = new Int32Array(c), ccnt = new Map();
+      for (let t = 0; t < c; t++) { const o = (s0 + t) * 39;
+        const cx = Math.floor(((tmp[o] + tmp[o + 13] + tmp[o + 26]) / 3 - x0) / cell), cz = Math.floor(((tmp[o + 2] + tmp[o + 15] + tmp[o + 28]) / 3 - z0) / cell);
+        const k = cz * 4096 + cx; ckey[t] = k; ccnt.set(k, (ccnt.get(k) || 0) + 1); }
+      const keys = [...ccnt.keys()].sort((a, b) => a - b), cstart = new Map(); let ca = s0;
+      const chunks = keys.map(k => { const ch = { first: ca * 3, count: ccnt.get(k) * 3, min: [1e9, 1e9, 1e9], max: [-1e9, -1e9, -1e9] }; cstart.set(k, ca); ca += ccnt.get(k); return ch; });
+      const ci = new Map(keys.map((k, i) => [k, i])), cfill = new Map(cstart);
+      for (let t = 0; t < c; t++) { const k = ckey[t], d = cfill.get(k); cfill.set(k, d + 1); const o = (s0 + t) * 39;
+        out.set(tmp.subarray(o, o + 39), d * 39);
+        const ch = chunks[ci.get(k)], imp = Math.round(tmp[o + 9]) === MAT.IMP;
+        for (let v = 0; v < 3; v++) { const q = o + v * 13; for (let a = 0; a < 3; a++) { const p = tmp[q + a]; if (p < ch.min[a]) ch.min[a] = p; if (p > ch.max[a]) ch.max[a] = p; } }
+        if (imp) { ch.min[0] -= 14; ch.min[2] -= 14; ch.max[0] += 14; ch.max[1] += 24; ch.max[2] += 14; } }
+      return { first: s0 * 3, count: c * 3, chunks };
+    });
+    const geo = this.upload(out); geo.groups = groups; return geo;
   }
   drawRange(g, first, count) { // vertices [first, first + count) of a geometry, split across its vertex-array segments
     const gl = this.gl, end = first + count;
     if (!g.segs) { gl.bindVertexArray(g.vao); gl.drawArrays(gl.TRIANGLES, first, count); return; }
     for (const s of g.segs) { const a = Math.max(first, s.first), b = Math.min(end, s.first + s.count); if (b <= a) continue;
       gl.bindVertexArray(s.vao); gl.drawArrays(gl.TRIANGLES, a - s.first, b - a); } }
+  /* frustum culling + per-room culling + material merge per room: triangles sorted by (primaryRoom, cellXZ, matId) */
+  uploadRoomMerged(f32, roomBoxes, cell = 3) {
+    if (!roomBoxes || !roomBoxes.length) return this.uploadChunked(f32, cell);
+    const nT = (f32.length / 39) | 0, nr = roomBoxes.length, pad = .28;
+    const tLo = new Int32Array(nT), tHi = new Int32Array(nT), tPr = new Uint8Array(nT);
+    const ex = roomBoxes.map(b => [b[0][0] - pad, b[0][1] - .25, b[0][2] - pad, b[1][0] + pad, b[1][1] + .45, b[1][2] + pad, (b[0][0] + b[1][0]) / 2, (b[0][1] + b[1][1]) / 2, (b[0][2] + b[1][2]) / 2]);
+    let x0 = 1e9, z0 = 1e9;
+    for (let t = 0; t < nT; t++) {
+      const o = t * 39;
+      const mn0 = Math.min(f32[o], f32[o + 13], f32[o + 26]), mx0 = Math.max(f32[o], f32[o + 13], f32[o + 26]);
+      const mn1 = Math.min(f32[o + 1], f32[o + 14], f32[o + 27]), mx1 = Math.max(f32[o + 1], f32[o + 14], f32[o + 27]);
+      const mn2 = Math.min(f32[o + 2], f32[o + 15], f32[o + 28]), mx2 = Math.max(f32[o + 2], f32[o + 15], f32[o + 28]);
+      if (mn0 < x0) x0 = mn0; if (mn2 < z0) z0 = mn2;
+      let lo = 0, hi = 0, pr = 255;
+      for (let i = 0; i < nr; i++) { const b = ex[i];
+        if (mx0 >= b[0] && mn0 <= b[3] && mx1 >= b[1] && mn1 <= b[4] && mx2 >= b[2] && mn2 <= b[5]) {
+          if (i < 32) lo |= (1 << i); else hi |= (1 << (i - 32));
+          if (pr === 255) pr = i; } }
+      if (pr === 255) { const cx = (mn0 + mx0) / 2, cy = (mn1 + mx1) / 2, cz = (mn2 + mx2) / 2; let best = -1, bd = 2.25;
+        for (let i = 0; i < nr; i++) { const b = ex[i], dx = Math.max(b[0] - cx, 0, cx - b[3]), dy = Math.max(b[1] - cy, 0, cy - b[4]), dz = Math.max(b[2] - cz, 0, cz - b[5]), d2 = dx * dx + dy * dy + dz * dz;
+          if (d2 < bd) { bd = d2; best = i; } }
+        if (best >= 0) { pr = best; if (best < 32) lo = (1 << best); else hi = (1 << (best - 32)); }
+        else { lo = -1; hi = -1; pr = nr; } }
+      tLo[t] = lo; tHi[t] = hi; tPr[t] = pr;
+    }
+    const items = new Array(nT);
+    for (let t = 0; t < nT; t++) {
+      const o = t * 39, cx = Math.floor(((f32[o] + f32[o + 13] + f32[o + 26]) / 3 - x0) / cell), cz = Math.floor(((f32[o + 2] + f32[o + 15] + f32[o + 28]) / 3 - z0) / cell);
+      const mat = Math.round(f32[o + 9]) & 255, ck = tPr[t] * 16777216 + (cz + 512) * 2048 + (cx + 512);
+      items[t] = { t, ck, mat };
+    }
+    items.sort((a, b) => (a.ck - b.ck) || (a.mat - b.mat));
+    const out = new Float32Array(nT * 39), chunks = [];
+    for (let i = 0; i < nT;) {
+      const ck = items[i].ck, start = i, mn = [1e9, 1e9, 1e9], mx = [-1e9, -1e9, -1e9]; let rLo = 0, rHi = 0;
+      while (i < nT && items[i].ck === ck) {
+        const t = items[i].t, o = t * 39;
+        out.set(f32.subarray(o, o + 39), i * 39);
+        rLo |= tLo[t]; rHi |= tHi[t];
+        for (let v = 0; v < 3; v++) { const q = o + v * 13; for (let a = 0; a < 3; a++) { const p = f32[q + a]; if (p < mn[a]) mn[a] = p; if (p > mx[a]) mx[a] = p; } }
+        i++;
+      }
+      chunks.push({ first: start * 3, count: (i - start) * 3, min: mn, max: mx, rLo, rHi });
+    }
+    const g = this.upload(out); g.chunks = chunks; return g;
+  }
+  /* instanced repeated props: local-space prototype VBO + per-instance 3x4 affine matrices (locations 5..7) */
+  uploadInstanced(batches, isTrans, roomBoxes) {
+    if (!batches || !batches.length) return [];
+    const gl = this.gl, ex = roomBoxes && roomBoxes.length ? roomBoxes.map(b => [b[0][0] - .3, b[0][1] - .25, b[0][2] - .3, b[1][0] + .3, b[1][1] + .45, b[1][2] + .3]) : null;
+    const out = [];
+    for (const bt of batches) {
+      const f32 = isTrans ? bt.t : bt.o; if (!f32 || !f32.length || !bt.list || !bt.list.length) continue;
+      let pMin = [1e9, 1e9, 1e9], pMax = [-1e9, -1e9, -1e9];
+      for (let i = 0; i < f32.length; i += 13) for (let a = 0; a < 3; a++) { const p = f32[i + a]; if (p < pMin[a]) pMin[a] = p; if (p > pMax[a]) pMax[a] = p; }
+      const pBuf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, pBuf); gl.bufferData(gl.ARRAY_BUFFER, f32, gl.STATIC_DRAW);
+      const iBuf = gl.createBuffer();
+      const insts = bt.list.map(X => {
+        let mn = [1e9, 1e9, 1e9], mx = [-1e9, -1e9, -1e9];
+        for (let c = 0; c < 8; c++) {
+          const lx = c & 1 ? pMax[0] : pMin[0], ly = c & 2 ? pMax[1] : pMin[1], lz = c & 4 ? pMax[2] : pMin[2];
+          const wx = X[0] * lx + X[1] * ly + X[2] * lz + X[9], wy = X[3] * lx + X[4] * ly + X[5] * lz + X[10], wz = X[6] * lx + X[7] * ly + X[8] * lz + X[11];
+          if (wx < mn[0]) mn[0] = wx; if (wy < mn[1]) mn[1] = wy; if (wz < mn[2]) mn[2] = wz;
+          if (wx > mx[0]) mx[0] = wx; if (wy > mx[1]) mx[1] = wy; if (wz > mx[2]) mx[2] = wz;
+        }
+        let rLo = 0, rHi = 0;
+        if (ex) {
+          for (let i = 0; i < ex.length; i++) { const b = ex[i]; if (mx[0] >= b[0] && mn[0] <= b[3] && mx[1] >= b[1] && mn[1] <= b[4] && mx[2] >= b[2] && mn[2] <= b[5]) { if (i < 32) rLo |= (1 << i); else rHi |= (1 << (i - 32)); } }
+          if (!rLo && !rHi) { rLo = -1; rHi = -1; }
+        } else { rLo = -1; rHi = -1; }
+        const px = new Float32Array([X[0], X[1], X[2], X[9], X[3], X[4], X[5], X[10], X[6], X[7], X[8], X[11]]);
+        return { X, px, min: mn, max: mx, rLo, rHi };
+      });
+      const dyn = new Float32Array(insts.length * 12);
+      insts.forEach((it, idx) => dyn.set(it.px, idx * 12));
+      gl.bindBuffer(gl.ARRAY_BUFFER, iBuf); gl.bufferData(gl.ARRAY_BUFFER, dyn, gl.DYNAMIC_DRAW);
+      const vao = gl.createVertexArray(); gl.bindVertexArray(vao);
+      gl.bindBuffer(gl.ARRAY_BUFFER, pBuf);
+      const S = 13 * 4; for (const [i, n, o] of [[0, 3, 0], [1, 3, 12], [2, 3, 24], [3, 2, 36], [4, 2, 44]]) { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, gl.FLOAT, false, S, o); }
+      gl.bindBuffer(gl.ARRAY_BUFFER, iBuf);
+      for (const [i, o] of [[5, 0], [6, 16], [7, 32]]) { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, 4, gl.FLOAT, false, 48, o); gl.vertexAttribDivisor(i, 1); }
+      gl.bindVertexArray(null);
+      out.push({ vao, pBuf, iBuf, count: f32.length / 13, insts, dyn });
+    }
+    return out;
+  }
+  drawInsts(batches, prog, vp, scene) {
+    if (!batches || !batches.length || !prog || !prog.u.uInstOn) return 0;
+    const gl = this.gl, vm = scene && scene.visMask;
+    let P = null;
+    if (vp && !this.noCull) { P = []; for (const [i, s] of [[0, 1], [0, -1], [1, 1], [1, -1], [2, 1], [2, -1]]) P.push([vp[3] + s * vp[i], vp[7] + s * vp[4 + i], vp[11] + s * vp[8 + i], vp[15] + s * vp[12 + i]]); }
+    gl.uniform1f(prog.u.uInstOn, 1);
+    let drawn = 0;
+    for (const bt of batches) {
+      let n = 0;
+      for (const it of bt.insts) {
+        if (vm && !(it.rLo & vm[0]) && !(it.rHi & vm[1])) continue;
+        if (P) { let vis = true; for (const p of P) { if (p[0] * (p[0] > 0 ? it.max[0] : it.min[0]) + p[1] * (p[1] > 0 ? it.max[1] : it.min[1]) + p[2] * (p[2] > 0 ? it.max[2] : it.min[2]) + p[3] < 0) { vis = false; break; } } if (!vis) continue; }
+        bt.dyn.set(it.px, n * 12); n++;
+      }
+      if (!n) continue;
+      gl.bindBuffer(gl.ARRAY_BUFFER, bt.iBuf);
+      gl.bufferSubData(gl.ARRAY_BUFFER, 0, bt.dyn.subarray(0, n * 12));
+      gl.bindVertexArray(bt.vao);
+      gl.drawArraysInstanced(gl.TRIANGLES, 0, bt.count, n);
+      drawn += bt.count * n;
+    }
+    gl.uniform1f(prog.u.uInstOn, 0);
+    return drawn;
+  }
   /* frustum culling for whole flats: triangles regrouped into ~3 m floor cells (one buffer, contiguous ranges per cell);
      every pass (camera, floor and mirror reflections, room capture faces, shadow and occluder maps) draws only the cells
      its own view-projection can see, with neighbouring visible cells merged into single draw calls */
@@ -2208,17 +2374,28 @@ class Engine {
     for (let t = 0; t < nT; t++) { const k = key[t], d = fill.get(k); fill.set(k, d + 1); out.set(f32.subarray(t * 39, t * 39 + 39), d * 39);
       const c = chunks[ci.get(k)]; for (let v = 0; v < 3; v++) { const o = t * 39 + v * 13; for (let a = 0; a < 3; a++) { const p = f32[o + a]; if (p < c.min[a]) c.min[a] = p; if (p > c.max[a]) c.max[a] = p; } } }
     const g = this.upload(out); g.chunks = chunks; return g; }
-  drawGeo(g, vp) { // draw a geometry buffer, culled against vp when it is chunked
-    const gl = this.gl;
-    if (!g.chunks || !vp || this.noCull) { this.drawRange(g, 0, g.count); return g.count; }
-    const P = []; for (const [i, s] of [[0, 1], [0, -1], [1, 1], [1, -1], [2, 1], [2, -1]]) P.push([vp[3] + s * vp[i], vp[7] + s * vp[4 + i], vp[11] + s * vp[8 + i], vp[15] + s * vp[12 + i]]);
+  drawGeo(g, vp, scene) { // draw a geometry buffer, culled by room bitmask + frustum when chunked
+    if (!g.chunks) { this.drawRange(g, 0, g.count); return g.count; }
+    const vm = scene && scene.visMask;
+    const useVP = vp && !this.noCull;
+    if (!useVP && !vm) { this.drawRange(g, 0, g.count); return g.count; }
+    let P = null;
+    if (useVP) { P = []; for (const [i, s] of [[0, 1], [0, -1], [1, 1], [1, -1], [2, 1], [2, -1]]) P.push([vp[3] + s * vp[i], vp[7] + s * vp[4 + i], vp[11] + s * vp[8 + i], vp[15] + s * vp[12 + i]]); }
     let r0 = -1, rn = 0, n = 0;
-    for (const c of g.chunks) { let vis = true;
-      for (const p of P) { if (p[0] * (p[0] > 0 ? c.max[0] : c.min[0]) + p[1] * (p[1] > 0 ? c.max[1] : c.min[1]) + p[2] * (p[2] > 0 ? c.max[2] : c.min[2]) + p[3] < 0) { vis = false; break; } }
-      if (!vis) continue; n += c.count;
-      if (r0 >= 0 && r0 + rn === c.first) rn += c.count; else { if (rn) this.drawRange(g, r0, rn); r0 = c.first; rn = c.count; } }
+    for (const c of g.chunks) {
+      if (vm && c.rLo != null && !(c.rLo & vm[0]) && !(c.rHi & vm[1])) continue;
+      if (P) { let vis = true;
+        for (const p of P) { if (p[0] * (p[0] > 0 ? c.max[0] : c.min[0]) + p[1] * (p[1] > 0 ? c.max[1] : c.min[1]) + p[2] * (p[2] > 0 ? c.max[2] : c.min[2]) + p[3] < 0) { vis = false; break; } }
+        if (!vis) continue;
+      }
+      n += c.count;
+      if (r0 >= 0 && r0 + rn === c.first) rn += c.count; else { if (rn) this.drawRange(g, r0, rn); r0 = c.first; rn = c.count; }
+    }
     if (rn) this.drawRange(g, r0, rn); return n; }
-  dropGeo(g) { const gl = this.gl; for (const k of ['opaque', 'trans']) { const o = g[k]; if (!o) continue; (o.segs || [o]).forEach(s => gl.deleteVertexArray(s.vao)); gl.deleteBuffer(o.buf); g[k] = null; } this._prepKey = null; }
+  dropGeo(g) { const gl = this.gl;
+    for (const k of ['opaque', 'trans']) { const o = g[k]; if (!o) continue; (o.segs || [o]).forEach(s => gl.deleteVertexArray(s.vao)); gl.deleteBuffer(o.buf); g[k] = null; }
+    for (const k of ['instO', 'instT']) { const list = g[k]; if (!list) continue; for (const bt of list) { gl.deleteVertexArray(bt.vao); gl.deleteBuffer(bt.pBuf); gl.deleteBuffer(bt.iBuf); } g[k] = null; }
+    this._prepKey = null; }
   makeScene(b, extra) { const f = a => a.view ? a.view() : new Float32Array(a), up = extra && extra.interior ? a => this.upload(a) : a => this.uploadGrouped(a);
     return Object.assign({ opaque: up(f(b.o)), trans: b.t.length ? up(f(b.t)) : null, verts: (b.o.length + b.t.length) / 13, cats: b.catVerts }, extra); }
   setAtlas(canvas) { const gl = this.gl; gl.bindTexture(gl.TEXTURE_2D, this.atlas); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
@@ -2311,7 +2488,11 @@ class Engine {
     gl.uniform1f(this.pShadow.u.uMinY, minY); gl.uniform1f(this.pShadow.u.uMinZ, minZ); gl.uniform1f(this.pShadow.u.uDown, down); gl.uniform1f(this.pShadow.u.uPre, 0);
     gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, this.atlas); gl.uniform1i(this.pShadow.u.uAtlas, 2);
     this.impUniforms(this.pShadow.u, eye || [0, 1e5, 0]); gl.activeTexture(gl.TEXTURE6); gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.texOn ? this.tB : null); gl.uniform1i(this.pShadow.u.uTB, 6); gl.uniform1f(this.pShadow.u.uTexOn, this.texOn ? 1 : 0);
-    this.drawGeo(scene.opaque, lvp);
+    if (this.pShadow.u.uInstOn) gl.uniform1f(this.pShadow.u.uInstOn, 0);
+    if (scene.opaque.groups && !this.noCull) {
+      for (const r of scene.opaque.groups) if (r.count) this.drawGeo({ vao: scene.opaque.vao, segs: scene.opaque.segs, chunks: r.chunks, count: r.count }, lvp, scene);
+    } else this.drawGeo(scene.opaque, lvp, scene);
+    if (scene.instO) this.drawInsts(scene.instO, this.pShadow, lvp, scene);
     gl.disable(gl.POLYGON_OFFSET_FILL); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   }
   prepare(scene, env) {
@@ -2513,16 +2694,23 @@ class Engine {
     const progs = keys.map(k => this.vars[k].prog);
     for (const P of progs) this.mainUniforms(P, scene, vp, eye, env, o, W, H);
     const each = fn => { for (const P of progs) { gl.useProgram(P.p); fn(P.u); } };   // a uniform change made on every material program
-    const draw = (g, cull) => { // a geometry: whole, with the one interior program; or each material group's range with that group's program
-      if (!g) return 0;
-      if (progs.length === 1) { gl.useProgram(progs[0].p); return this.drawGeo(g, cull); }
-      if (!g.groups) { const gi = MAT_GROUP_OF[(g.mats && g.mats[0]) & 255];   // not regrouped (should not happen): all of it with its first material's group
-        if (!this._ungrouped) { this._ungrouped = true; console.warn('exterior geometry without material groups; drawn with group', gi); }
-        gl.useProgram(progs[gi].p); this.drawRange(g, 0, g.count); return g.count; }
-      let n = 0; g.groups.forEach((r, i) => { if (!r.count) return; gl.useProgram(progs[i].p); this.drawRange(g, r.first, r.count); n += r.count; }); return n;
+    const draw = (g, cull, insts) => { // a geometry: whole, with the one interior program; or each material group's range with that group's program
+      if (!g && (!insts || !insts.length)) return 0;
+      let n = 0;
+      if (g) {
+        if (progs.length === 1) { gl.useProgram(progs[0].p); n += this.drawGeo(g, cull, scene); }
+        else if (!g.groups) { const gi = MAT_GROUP_OF[(g.mats && g.mats[0]) & 255];   // not regrouped (should not happen): all of it with its first material's group
+          if (!this._ungrouped) { this._ungrouped = true; console.warn('exterior geometry without material groups; drawn with group', gi); }
+          gl.useProgram(progs[gi].p); this.drawRange(g, 0, g.count); n += g.count; }
+        else { g.groups.forEach((r, i) => { if (!r.count) return; gl.useProgram(progs[i].p);
+          if (r.chunks && cull && !this.noCull) n += this.drawGeo({ vao: g.vao, segs: g.segs, chunks: r.chunks, count: r.count }, cull, scene);
+          else { this.drawRange(g, r.first, r.count); n += r.count; } }); }
+      }
+      if (insts && insts.length && progs.length === 1) { gl.useProgram(progs[0].p); n += this.drawInsts(insts, progs[0], cull, scene); }
+      return n;
     };
     gl.disable(gl.CULL_FACE); gl.disable(gl.BLEND);
-    this.drawn = draw(scene.opaque, vp);
+    this.drawn = draw(scene.opaque, vp, scene.instO);
     const ins = !scene.interior && !o.capture && env.cut && scene.insert;   // the selected residence, standing in the opened floor (never cut itself)
     const hiK = !scene.interior && env.hi ? (env.hi.k == null ? 1 : env.hi.k) : 0;
     const insDraw = part => {   // true materials: placed meshes are never cut, tinted or lifted
@@ -2540,17 +2728,17 @@ class Engine {
       for (const i of order) { gl.uniform1f(C.u.uY, ys[i]); gl.uniform1f(C.u.uLayer, i); gl.drawArrays(gl.TRIANGLES, 0, 6); }
       gl.depthMask(true); gl.disable(gl.BLEND);
     }
-    if (o.trans && scene.trans) {
+    if (o.trans && (scene.trans || (scene.instT && scene.instT.length))) {
       gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
       if (ins) each(u => gl.uniform4fv(u.uCut, [env.cut.x0, env.cut.x1, env.cut.y, env.cut.k]));
-      draw(scene.trans, null);
+      draw(scene.trans, (scene.interior || (scene.trans && (scene.trans.chunks || scene.trans.groups))) ? vp : null, scene.instT);
       if (ins) insDraw('trans');
       gl.depthMask(true); gl.disable(gl.BLEND);
     }
   }
   mainUniforms(P, scene, vp, eye, env, o, W, H) { // every uniform and sampler the material programs read (each program keeps its own values)
     const gl = this.gl;
-    const u = P.u; gl.useProgram(P.p); this.setEnv(u, env);
+    const u = P.u; gl.useProgram(P.p); this.setEnv(u, env); if (u.uInstOn) gl.uniform1f(u.uInstOn, 0);
     gl.uniformMatrix4fv(u.uVP, false, vp); gl.uniformMatrix4fv(u.uLVP, false, scene.lvp); gl.uniformMatrix4fv(u.uOVP, false, scene.ovp || scene.lvp);
     gl.uniform3fv(u.uCam, eye); this.impUniforms(u, eye); gl.uniform1f(u.uFogDen, scene.interior ? 0 : env.fog); gl.uniform1f(u.uInt, scene.interior ? 1 : 0);
     gl.uniform1f(u.uShadowTexel, 1 / this.sh.size); gl.uniform1f(u.uHasOcc, scene.interior ? 1 : 0);
@@ -2651,7 +2839,11 @@ class Engine {
       gl.uniform1f(ps.u.uPre, 1); gl.uniform3fv(ps.u.uCamP, cam.eye); this.impUniforms(ps.u, cam.eye); gl.activeTexture(gl.TEXTURE6); gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.texOn ? this.tB : null); gl.uniform1i(ps.u.uTB, 6); gl.uniform1f(ps.u.uTexOn, this.texOn ? 1 : 0);
       { const cut = !scene.interior && env.cut; gl.uniform4fv(ps.u.uCut, cut ? [cut.x0, cut.x1, cut.y, cut.k] : [0, 0, 0, 0]); if (cut) gl.uniform4fv(ps.u.uCutB, [cut.mid, cut.zh, cut.cw, cut.cd]); }
       gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, this.atlas); gl.uniform1i(ps.u.uAtlas, 2);
-      this.drawGeo(scene.opaque, vp);
+      if (ps.u.uInstOn) gl.uniform1f(ps.u.uInstOn, 0);
+      if (scene.opaque.groups && !this.noCull) {
+        for (const r of scene.opaque.groups) if (r.count) this.drawGeo({ vao: scene.opaque.vao, segs: scene.opaque.segs, chunks: r.chunks, count: r.count }, vp, scene);
+      } else this.drawGeo(scene.opaque, vp, scene);
+      if (scene.instO) this.drawInsts(scene.instO, ps, vp, scene);
       { const ins = !scene.interior && !o.capture && env.cut && scene.insert;   // placed meshes take part in the depth pre-pass (ambient occlusion)
         if (ins) { gl.uniform4fv(ps.u.uCut, [0, 0, 0, 0]); for (const it of ins) { gl.uniformMatrix4fv(ps.u.uModel, false, it.M); this.drawGeo(it.geo.opaque, null); } gl.uniformMatrix4fv(ps.u.uModel, false, I4); } }
       gl.colorMask(true, true, true, true);

@@ -466,18 +466,26 @@ function goView(i, instant) {
 /* plan-exact flats: the whole flat is uploaded once per unit and turn; each stop shares it with its own lighting region */
 const GEO = new Map();
 function stopScene(ui, key) {
-  const u = UNITS[ui], sp = stopParams(u, key), gk = u.id + ':' + sp.rot;
+  const isLow = !!(DEV.phone || DEV.tier === 'low');
+  const u = UNITS[ui], sp = stopParams(u, key), gk = u.id + ':' + sp.rot + (isLow ? ':L' : ':H');
   let G = GEO.get(gk);
   if (G) { GEO.delete(gk); GEO.set(gk, G); }
-  else { const a = sp.geo(); G = { opaque: eng.uploadChunked(a.o), trans: a.t.length ? eng.upload(a.t) : null, verts: (a.o.length + a.t.length) / 13 }; GEO.set(gk, G);
+  else { const a = sp.geo(); G = {
+      opaque: eng.uploadRoomMerged(a.o, sp.roomBoxes),
+      trans: a.t.length ? eng.uploadRoomMerged(a.t, sp.roomBoxes) : null,
+      instO: eng.uploadInstanced(a.insts, false, sp.roomBoxes),
+      instT: eng.uploadInstanced(a.insts, true, sp.roomBoxes),
+      verts: (a.o.length + a.t.length) / 13
+    }; GEO.set(gk, G);
     geoTrim(); }
-  return Object.assign({ opaque: G.opaque, trans: G.trans, verts: G.verts, geoKey: gk }, sp.params);
+  return Object.assign({ opaque: G.opaque, trans: G.trans, instO: G.instO, instT: G.instT, verts: G.verts, geoKey: gk, visMask: sp.visMask, hasWin: sp.hasWin }, sp.params);
 }
 function geoTrim() { // whole flats are large: phones and small chips keep one in video memory
   const keep = DEV.tier === 'high' ? 3 : DEV.tier === 'mid' ? 2 : 1;
   while (GEO.size > keep) { const [k0, g0] = GEO.entries().next().value; GEO.delete(k0); eng.dropGeo(g0); for (const id in intCache) if (intCache[id].geoKey === k0) delete intCache[id]; } }
 function planScene(ui) {
-  const u = UNITS[ui], gk = u.id + ':plan'; let G = GEO.get(gk);
+  const isLow = !!(DEV.phone || DEV.tier === 'low');
+  const u = UNITS[ui], gk = u.id + ':plan:' + (isLow ? 'L' : 'H'); let G = GEO.get(gk);
   if (G) { GEO.delete(gk); GEO.set(gk, G); }
   else { const a = planGeo(u); G = { opaque: eng.uploadGrouped(a.o), trans: a.t.length ? eng.uploadGrouped(a.t) : null, verts: (a.o.length + a.t.length) / 13 }; GEO.set(gk, G); geoTrim(); }
   return Object.assign({ opaque: G.opaque, trans: G.trans, verts: G.verts, geoKey: gk }, planParams(u));
@@ -746,7 +754,13 @@ function setQuality(mode) {
   QUAL.slow = QUAL.fast = 0; QUAL.upBlock = 60000; changeTier(mode === 'auto' ? QUAL.detected : mode, mode === 'auto' ? 'detected' : 'chosen'); qualityUI(); }
 function changeTier(t, why) { // switch profile live: render settings at once, materials re-streamed (or dropped to free video memory) in the background
   QUAL.why = why; if (t === DEV.tier) { qualityUI(); return; }
-  setTier(t); QUAL.changes++; geoTrim(); M.dirty = true; retexture(); qualityUI(); }
+  const wasLow = !!(DEV.phone || DEV.tier === 'low'), nowLow = !!(DEV.phone || t === 'low');
+  setTier(t); QUAL.changes++;
+  if (wasLow !== nowLow) {
+    for (const [k0, g0] of GEO) { GEO.delete(k0); eng.dropGeo(g0); }
+    for (const id in intCache) delete intCache[id];
+  } else geoTrim();
+  M.dirty = true; retexture(); qualityUI(); }
 /* Auto mode watches the motion frames: if even the lightest step of the ladder cannot hold ~30 fps for 2.5 s of movement, the
    profile drops one level (smaller textures, shadow map and room capture); after a long run of easy frames at the top step it
    climbs back toward the detected profile. Each failed climb doubles the wait (1, 2, 4 … min), so quality never flickers. */
@@ -858,6 +872,7 @@ function outPlace() {
     box: [[xf.box[0] - OUT_M, xf.y - 1, xf.box[1] - OUT_M], [xf.box[2] + OUT_M, xf.y + top + 1, xf.box[3] + OUT_M]] }; }
 function extEnv(time, tod) { const k = tod || S.tod, T = TOD[k]; return Object.assign({}, T, { time, groundY: 0, hi: null, expRef: T.exposure, sceneK: 1, hill: .6, city: .55, cloud: S.cloud, key: k, exposure: T.exposure, cut: null }); }
 function outReady(time, tod) {   // true when the cube holds the outlook of the room on show (drawing it first if need be); tod: the hour it is wanted at (the rendered pictures are day-lit)
+  if (curScene && curScene.interior && curScene.hasWin === false) return false;
   const P0 = outPlace(); if (!P0 || !eng.hdr) return false; tod = tod || S.tod; if (tod !== S.tod) ensurePano(tod);
   const key = [P0.id, UNITS[S.unit].id, S.room, tod, texLevel, S.cloud, skyLevel[tod] || 0].join('|');
   if (OUT.key !== key) { const size = DEV.phone ? 512 : DEV.tablet ? 768 : DEV.tier === 'high' ? 1280 : 1024; let ok = false;   // cube face in pixels: 13 MB on phones, 28 MB on tablets, 50 MB and 79 MB on desktops
