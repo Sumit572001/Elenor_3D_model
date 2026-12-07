@@ -1,0 +1,5 @@
+# retry email / webhook deliveries that failed (the backend also retries after each new request)
+*/5 * * * * cd /opt/elenor/backend && /usr/bin/node src/manage.js deliver >/dev/null 2>&1
+# erase requests older than RETENTION_DAYS, nightly at 03:10
+10 3 * * * cd /opt/elenor/backend && /usr/bin/node src/manage.js purge >/dev/null 2>&1
+# Docker: docker exec elenor node src/manage.js deliver   (same schedule)

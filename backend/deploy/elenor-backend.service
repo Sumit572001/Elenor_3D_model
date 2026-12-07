@@ -1,0 +1,20 @@
+# systemd unit for a server without Docker.
+# Install: copy the project to /opt/elenor (frontend/dist built, backend with `npm ci --omit=dev`), the settings to /etc/elenor.env
+# (ELENOR_DB=/var/lib/elenor/elenor.db, TRUST_PROXY=1), then: systemctl enable --now elenor-backend
+[Unit]
+Description=Nyati Elenor tour backend (Node.js)
+After=network.target
+
+[Service]
+User=elenor
+WorkingDirectory=/opt/elenor/backend
+EnvironmentFile=/etc/elenor.env
+ExecStart=/usr/bin/node src/server.js
+Restart=always
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/elenor
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

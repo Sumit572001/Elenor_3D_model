@@ -1,0 +1,5 @@
+# Caddy obtains and renews the HTTPS certificate itself. Replace the address with the tour's domain.
+tour.example.com {
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:8790
+}

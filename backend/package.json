@@ -1,0 +1,22 @@
+{
+  "name": "elenor-tour-backend",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Nyati Elenor 3D tour: private-tour requests, live availability, the sales team's admin pages, and the built React tour.",
+  "type": "module",
+  "engines": { "node": ">=20" },
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
+    "manage": "node src/manage.js",
+    "test": "node --test test/*.test.js"
+  },
+  "dependencies": {
+    "better-sqlite3": "^12.0.0",
+    "compression": "^1.8.0",
+    "express": "^5.1.0",
+    "multer": "^2.0.0",
+    "nodemailer": "^7.0.0"
+  }
+}
