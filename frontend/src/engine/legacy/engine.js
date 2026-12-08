@@ -2083,12 +2083,14 @@ class Engine {
     if (depth) gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, depth, 0);
     if (depthRB) gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, depthRB);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null); return f; }
+  setMobile(on) { this.mobile = !!on; }
   ensure(W, H, samples = this.samples) { // render-target sets are cached per (size, MSAA) so motion/still switching never reallocates
     const key = W + 'x' + H + 'x' + samples; if (this._curKey === key) return;
     const gl = this.gl; this._sets = this._sets || new Map(); let set = this._sets.get(key);
     if (set) { this._sets.delete(key); this._sets.set(key, set); }
     else { set = this.makeSet(W, H, samples); this._sets.set(key, set);
-      while (this._sets.size > 4) { const k0 = this._sets.keys().next().value; const s0 = this._sets.get(k0); this._sets.delete(k0);
+      const maxSets = this.mobile ? 1 : 4;
+      while (this._sets.size > maxSets) { const k0 = this._sets.keys().next().value; const s0 = this._sets.get(k0); this._sets.delete(k0);
         s0.res.forEach(o => o.t === 'tex' ? gl.deleteTexture(o.o) : o.t === 'fb' ? gl.deleteFramebuffer(o.o) : gl.deleteRenderbuffer(o.o)); } }
     Object.assign(this, set.refs); this.tw = W; this.th = H; this._curKey = key;
   }
@@ -2110,15 +2112,19 @@ class Engine {
     if (samples <= 1) { r.msFB = r.rsFB; r.direct = true; }   // no MSAA: draw straight into the resolve targets (no copy pass)
     r.clFB = keep('fb', this.fbo(r.colTex));
     const hw = Math.max(1, W >> 1), hh = Math.max(1, H >> 1);
-    r.aoTex = [0, 1].map(i => keep('tex', this._tagTex(this.tex(hw, hh, gl.RGBA16F, gl.RGBA, HF, gl.LINEAR), `rt:ao${i}:${hw}x${hh}`)));
+    const aoFmt = this.mobile ? [gl.RGBA8, gl.UNSIGNED_BYTE] : [gl.RGBA16F, HF];
+    r.aoTex = [0, 1].map(i => keep('tex', this._tagTex(this.tex(hw, hh, aoFmt[0], gl.RGBA, aoFmt[1], gl.LINEAR), `rt:ao${i}:${hw}x${hh}`)));
     r.aoFB = r.aoTex.map(t => keep('fb', this.fbo(t)));
     r.bl = []; for (let i = 0; i < 6; i++) { const w = Math.max(1, W >> (i + 1)), h = Math.max(1, H >> (i + 1)); const t = keep('tex', this._tagTex(this.tex(w, h, gl.RGBA16F, gl.RGBA, HF, gl.LINEAR), `rt:bloom${i}:${w}x${h}`)); r.bl.push({ t, f: keep('fb', this.fbo(t)), w, h }); }
-    r.rfTex = keep('tex', this._tagTex(this.tex(hw, hh, gl.RGBA16F, gl.RGBA, HF, gl.LINEAR), `rt:floorRefl:${hw}x${hh}`));
-    const rd = keep('rb', gl.createRenderbuffer()); gl.bindRenderbuffer(gl.RENDERBUFFER, rd); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, hw, hh);
-    r.rfFB = keep('fb', this.fbo(r.rfTex, null, rd)); r.rfW = hw; r.rfH = hh;
-    r.rf2Tex = keep('tex', this._tagTex(this.tex(hw, hh, gl.RGBA16F, gl.RGBA, HF, gl.LINEAR), `rt:mirrorRefl:${hw}x${hh}`));
-    const rd2 = keep('rb', gl.createRenderbuffer()); gl.bindRenderbuffer(gl.RENDERBUFFER, rd2); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, hw, hh);
-    r.rf2FB = keep('fb', this.fbo(r.rf2Tex, null, rd2));
+    r.rfW = hw; r.rfH = hh;
+    if (!this.mobile) {
+      r.rfTex = keep('tex', this._tagTex(this.tex(hw, hh, gl.RGBA16F, gl.RGBA, HF, gl.LINEAR), `rt:floorRefl:${hw}x${hh}`));
+      const rd = keep('rb', gl.createRenderbuffer()); gl.bindRenderbuffer(gl.RENDERBUFFER, rd); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, hw, hh);
+      r.rfFB = keep('fb', this.fbo(r.rfTex, null, rd));
+      r.rf2Tex = keep('tex', this._tagTex(this.tex(hw, hh, gl.RGBA16F, gl.RGBA, HF, gl.LINEAR), `rt:mirrorRefl:${hw}x${hh}`));
+      const rd2 = keep('rb', gl.createRenderbuffer()); gl.bindRenderbuffer(gl.RENDERBUFFER, rd2); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, hw, hh);
+      r.rf2FB = keep('fb', this.fbo(r.rf2Tex, null, rd2));
+    }
     return { refs: r, res };
   }
   panoTexture(img) { // a rendered stop's panorama: mipmapped, wrapping around in longitude
@@ -2177,7 +2183,7 @@ class Engine {
     if (this.accW === W && this.accH === H) return; const gl = this.gl; this.accKept = false;
     (this._accRes || []).forEach(o => o.t === 'tex' ? gl.deleteTexture(o.o) : gl.deleteFramebuffer(o.o));
     const res = this._accRes = [], keep = (t, o) => (res.push({ t, o }), o);
-    const fmt = this.hdr ? [gl.RGBA16F, gl.HALF_FLOAT] : [gl.RGBA8, gl.UNSIGNED_BYTE];
+    const fmt = (this.hdr && !this.mobile) ? [gl.RGBA16F, gl.HALF_FLOAT] : [gl.RGBA8, gl.UNSIGNED_BYTE];
     this.ldrTex = keep('tex', this._tagTex(this.tex(W, H, fmt[0], gl.RGBA, fmt[1], gl.NEAREST), `acc:ldr:${W}x${H}`)); this.ldrFB = keep('fb', this.fbo(this.ldrTex));
     this.accTex = keep('tex', this._tagTex(this.tex(W, H, fmt[0], gl.RGBA, fmt[1], gl.LINEAR), `acc:buf:${W}x${H}`)); this.accFB = keep('fb', this.fbo(this.accTex));
     this.taaTex = keep('tex', this._tagTex(this.tex(W, H, fmt[0], gl.RGBA, fmt[1], gl.LINEAR), `acc:taa:${W}x${H}`)); this.taaFB = keep('fb', this.fbo(this.taaTex));   // temporal anti-aliasing of motion frames swaps with accTex
@@ -2392,9 +2398,104 @@ class Engine {
       if (r0 >= 0 && r0 + rn === c.first) rn += c.count; else { if (rn) this.drawRange(g, r0, rn); r0 = c.first; rn = c.count; }
     }
     if (rn) this.drawRange(g, r0, rn); return n; }
-  dropGeo(g) { const gl = this.gl;
+  async uploadAsync(f32, yieldFn, abortFn) {
+    const gl = this.gl, vao = gl.createVertexArray(), buf = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+    gl.bufferData(gl.ARRAY_BUFFER, f32.byteLength, gl.STATIC_DRAW);
+    const upFloats = 2048 * 13;
+    for (let off = 0; off < f32.length; off += upFloats) {
+      if (abortFn && abortFn()) { gl.deleteBuffer(buf); gl.deleteVertexArray(vao); return null; }
+      const end = Math.min(f32.length, off + upFloats);
+      gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+      gl.bufferSubData(gl.ARRAY_BUFFER, off * 4, f32.subarray(off, end));
+      if (end < f32.length && yieldFn) await yieldFn();
+    }
+    const S = 13 * 4, count = f32.length / 13, segs = [];
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+    for (let first = 0; first < count || !segs.length; first += SEG) {
+      const v = first ? gl.createVertexArray() : vao; gl.bindVertexArray(v);
+      for (const [i, n, o] of [[0, 3, 0], [1, 3, 12], [2, 3, 24], [3, 2, 36], [4, 2, 44]]) { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, gl.FLOAT, false, S, first * S + o); }
+      segs.push({ vao: v, first, count: Math.min(SEG, count - first) });
+    }
+    gl.bindVertexArray(null);
+    const mats = new Set(); for (let i = 9; i < f32.length; i += 13) mats.add(Math.round(f32[i]));
+    return { vao, buf, count, segs, mats: [...mats] };
+  }
+  async uploadRoomMergedAsync(f32, roomBoxes, yieldFn, abortFn, cell = 3) {
+    if (!roomBoxes || !roomBoxes.length) {
+      const g = this.uploadChunked(f32, cell); return g;
+    }
+    const nT = (f32.length / 39) | 0, nr = roomBoxes.length, pad = .28;
+    const tLo = new Int32Array(nT), tHi = new Int32Array(nT), tPr = new Uint8Array(nT);
+    const ex = roomBoxes.map(b => [b[0][0] - pad, b[0][1] - .25, b[0][2] - pad, b[1][0] + pad, b[1][1] + .45, b[1][2] + pad]);
+    let x0 = 1e9, z0 = 1e9, sliceT0 = performance.now();
+    for (let t = 0; t < nT; t++) {
+      if ((t & 2047) === 2047 && performance.now() - sliceT0 > 1.5) {
+        if (yieldFn) await yieldFn();
+        if (abortFn && abortFn()) return null;
+        sliceT0 = performance.now();
+      }
+      const o = t * 39;
+      const mn0 = Math.min(f32[o], f32[o + 13], f32[o + 26]), mx0 = Math.max(f32[o], f32[o + 13], f32[o + 26]);
+      const mn1 = Math.min(f32[o + 1], f32[o + 14], f32[o + 27]), mx1 = Math.max(f32[o + 1], f32[o + 14], f32[o + 27]);
+      const mn2 = Math.min(f32[o + 2], f32[o + 15], f32[o + 28]), mx2 = Math.max(f32[o + 2], f32[o + 15], f32[o + 28]);
+      if (mn0 < x0) x0 = mn0; if (mn2 < z0) z0 = mn2;
+      let lo = 0, hi = 0, pr = 255;
+      for (let i = 0; i < nr; i++) { const b = ex[i];
+        if (mx0 >= b[0] && mn0 <= b[3] && mx1 >= b[1] && mn1 <= b[4] && mx2 >= b[2] && mn2 <= b[5]) {
+          if (i < 32) lo |= (1 << i); else hi |= (1 << (i - 32));
+          if (pr === 255) pr = i; } }
+      if (pr === 255) { const cx = (mn0 + mx0) / 2, cy = (mn1 + mx1) / 2, cz = (mn2 + mx2) / 2; let best = -1, bd = 2.25;
+        for (let i = 0; i < nr; i++) { const b = ex[i], dx = Math.max(b[0] - cx, 0, cx - b[3]), dy = Math.max(b[1] - cy, 0, cy - b[4]), dz = Math.max(b[2] - cz, 0, cz - b[5]), d2 = dx * dx + dy * dy + dz * dz;
+          if (d2 < bd) { bd = d2; best = i; } }
+        if (best >= 0) { pr = best; if (best < 32) lo = (1 << best); else hi = (1 << (best - 32)); }
+        else { lo = -1; hi = -1; pr = nr; } }
+      tLo[t] = lo; tHi[t] = hi; tPr[t] = pr;
+    }
+    if (abortFn && abortFn()) return null;
+    const buckets = new Map();
+    sliceT0 = performance.now();
+    for (let t = 0; t < nT; t++) {
+      if ((t & 4095) === 4095 && performance.now() - sliceT0 > 1.5) {
+        if (yieldFn) await yieldFn();
+        if (abortFn && abortFn()) return null;
+        sliceT0 = performance.now();
+      }
+      const o = t * 39, cx = Math.floor(((f32[o] + f32[o + 13] + f32[o + 26]) / 3 - x0) / cell), cz = Math.floor(((f32[o + 2] + f32[o + 15] + f32[o + 28]) / 3 - z0) / cell);
+      const ck = tPr[t] * 16777216 + (cz + 512) * 2048 + (cx + 512);
+      let arr = buckets.get(ck); if (!arr) { arr = []; buckets.set(ck, arr); }
+      arr.push(t);
+    }
+    const keys = [...buckets.keys()].sort((a, b) => a - b);
+    const out = new Float32Array(nT * 39), chunks = []; let cursor = 0;
+    sliceT0 = performance.now();
+    for (const ck of keys) {
+      const list = buckets.get(ck);
+      list.sort((a, b) => (Math.round(f32[a * 39 + 9]) & 255) - (Math.round(f32[b * 39 + 9]) & 255));
+      const start = cursor, mn = [1e9, 1e9, 1e9], mx = [-1e9, -1e9, -1e9]; let rLo = 0, rHi = 0;
+      for (const t of list) {
+        if ((cursor & 2047) === 2047 && performance.now() - sliceT0 > 1.5) {
+          if (yieldFn) await yieldFn();
+          if (abortFn && abortFn()) return null;
+          sliceT0 = performance.now();
+        }
+        const o = t * 39; out.set(f32.subarray(o, o + 39), cursor * 39);
+        rLo |= tLo[t]; rHi |= tHi[t];
+        for (let v = 0; v < 3; v++) { const q = o + v * 13; for (let a = 0; a < 3; a++) { const p = f32[q + a]; if (p < mn[a]) mn[a] = p; if (p > mx[a]) mx[a] = p; } }
+        cursor++;
+      }
+      chunks.push({ first: start * 3, count: (cursor - start) * 3, min: mn, max: mx, rLo, rHi });
+    }
+    const g = await this.uploadAsync(out, yieldFn, abortFn);
+    if (!g) return null;
+    g.chunks = chunks; return g;
+  }
+  dropGeo(g) { if (!g) return; const gl = this.gl;
     for (const k of ['opaque', 'trans']) { const o = g[k]; if (!o) continue; (o.segs || [o]).forEach(s => gl.deleteVertexArray(s.vao)); gl.deleteBuffer(o.buf); g[k] = null; }
     for (const k of ['instO', 'instT']) { const list = g[k]; if (!list) continue; for (const bt of list) { gl.deleteVertexArray(bt.vao); gl.deleteBuffer(bt.pBuf); gl.deleteBuffer(bt.iBuf); } g[k] = null; }
+    if (g.texs) { for (const t of g.texs) if (t) gl.deleteTexture(t); g.texs = null; }
+    if (g.fbs) { for (const f of g.fbs) if (f) gl.deleteFramebuffer(f); g.fbs = null; }
+    if (g.rbs) { for (const r of g.rbs) if (r) gl.deleteRenderbuffer(r); g.rbs = null; }
     this._prepKey = null; }
   makeScene(b, extra) { const f = a => a.view ? a.view() : new Float32Array(a), up = extra && extra.interior ? a => this.upload(a) : a => this.uploadGrouped(a);
     return Object.assign({ opaque: up(f(b.o)), trans: b.t.length ? up(f(b.t)) : null, verts: (b.o.length + b.t.length) / 13, cats: b.catVerts }, extra); }
@@ -2403,13 +2504,19 @@ class Engine {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     const a = gl.getExtension('EXT_texture_filter_anisotropic'); if (a) gl.texParameterf(gl.TEXTURE_2D, a.TEXTURE_MAX_ANISOTROPY_EXT, 16); }
   setCubeSize(S) { // HDR room-capture cube (mip chain = rough reflections)
-    if (!this.hdr || this.cubeSize === S) return; const gl = this.gl;
+    if (!this.hdr || (this.cubeSize === S && this.cube)) return; const gl = this.gl;
     if (this.cube) gl.deleteTexture(this.cube); if (this.cubeDB) gl.deleteRenderbuffer(this.cubeDB);
     const lv = Math.floor(Math.log2(S)) + 1; this.cube = this._tagTex(gl.createTexture(), `roomCube:${S}`); gl.bindTexture(gl.TEXTURE_CUBE_MAP, this.cube);
     gl.texStorage2D(gl.TEXTURE_CUBE_MAP, lv, gl.RGBA16F, S, S);
     gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     this.cubeDB = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, this.cubeDB); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, S, S);
     gl.bindTexture(gl.TEXTURE_CUBE_MAP, null); this.cubeSize = S; this._prepKey = null; this.gen = (this.gen || 0) + 1; }
+  dropCube() {
+    const gl = this.gl;
+    if (this.cube) { gl.deleteTexture(this.cube); this.cube = null; }
+    if (this.cubeDB) { gl.deleteRenderbuffer(this.cubeDB); this.cubeDB = null; }
+    this.cubeSize = 0; this._prepKey = null;
+  }
   setShadowSize(n) { // sun shadow map (rendered once per view and time of day)
     const gl = this.gl; n = Math.min(n, gl.getParameter(gl.MAX_TEXTURE_SIZE)); if (this.shadowSize === n) return;
     gl.deleteTexture(this.sh.tex); gl.deleteFramebuffer(this.sh.fb); this.shadowSize = n; this.sh = this.depthTarget(n, 'shadow'); this._prepKey = null; this.gen = (this.gen || 0) + 1; }
@@ -2456,6 +2563,7 @@ class Engine {
   setPano(key, img) { if (!this._envKey || key === this._envKey) this.gen = (this.gen || 0) + 1;   // only the sky on screen restarts the still // 8K sky panorama (display-referred sRGB)
     const gl = this.gl; let src = img; const mx = gl.getParameter(gl.MAX_TEXTURE_SIZE);
     if (img.width > mx) { const c = document.createElement('canvas'); c.width = mx; c.height = Math.round(img.height * mx / img.width); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); src = c; }
+    if (this.mobile) for (const k in this.pano) if (k !== key && this.pano[k]) { gl.deleteTexture(this.pano[k]); delete this.pano[k]; }
     if (this.pano[key]) gl.deleteTexture(this.pano[key]);
     const t = this._tagTex(gl.createTexture(), `skyPano:${key}`); gl.bindTexture(gl.TEXTURE_2D, t);
     gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
@@ -2464,7 +2572,10 @@ class Engine {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     const an = gl.getExtension('EXT_texture_filter_anisotropic'); if (an) gl.texParameterf(gl.TEXTURE_2D, an.TEXTURE_MAX_ANISOTROPY_EXT, 8);
     this.pano[key] = t; }
-  setSky(key, img) { const gl = this.gl, t = this._tagTex(gl.createTexture(), `skyCard:${key}`); gl.bindTexture(gl.TEXTURE_2D, t);
+  setSky(key, img) { const gl = this.gl;
+    if (this.mobile) for (const k in this.skyTex) if (k !== key && this.skyTex[k]) { gl.deleteTexture(this.skyTex[k]); delete this.skyTex[k]; }
+    if (this.skyTex[key]) gl.deleteTexture(this.skyTex[key]);
+    const t = this._tagTex(gl.createTexture(), `skyCard:${key}`); gl.bindTexture(gl.TEXTURE_2D, t);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img); gl.generateMipmap(gl.TEXTURE_2D);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.MIRRORED_REPEAT); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
@@ -2629,7 +2740,15 @@ class Engine {
     this._prepKey = null;   // the room is prepared afresh (its own shadow map was replaced by the exterior's)
     this.ocubeOK = true; return true;
   }
-  dropOut() { this.ocubeOK = false; }
+  dropOut(freeRes) {
+    this.ocubeOK = false;
+    if (freeRes) {
+      const gl = this.gl;
+      if (this.ocube) { gl.deleteTexture(this.ocube); this.ocube = null; }
+      (this.ocubeRS || []).forEach(f => gl.deleteFramebuffer(f));
+      this.ocubeRS = []; this.ocubeS = 0;
+    }
+  }
   /* the outlook alone, through the camera a rendered picture of the room was taken with (the picture, clear where its windows are, lies over it):
      q = { eye, target, tanY (half height of the visible part of the frame), asp, cx, cy (its centre, in tangent units) } */
   renderOutlook(q, env) {
@@ -2817,13 +2936,28 @@ class Engine {
     // planar reflection of the room for glossy floors
     const refl = post && scene.interior && this.Q.refl && !o.noRefl;
     if (refl) {
+      if (!this.rfFB) {
+        const cur = this._sets && this._sets.get(this._curKey), hw = this.rfW, hh = this.rfH, gl2 = this.gl;
+        this.rfTex = this._tagTex(this.tex(hw, hh, gl2.RGBA16F, gl2.RGBA, gl2.HALF_FLOAT, gl2.LINEAR), `rt:floorRefl:${hw}x${hh}`);
+        const rd = gl2.createRenderbuffer(); gl2.bindRenderbuffer(gl2.RENDERBUFFER, rd); gl2.renderbufferStorage(gl2.RENDERBUFFER, gl2.DEPTH_COMPONENT24, hw, hh);
+        this.rfFB = this.fbo(this.rfTex, null, rd);
+        if (cur) { cur.refs.rfTex = this.rfTex; cur.refs.rfFB = this.rfFB; cur.res.push({ t: 'tex', o: this.rfTex }, { t: 'rb', o: rd }, { t: 'fb', o: this.rfFB }); }
+      }
       const Rm = new Float32Array([1,0,0,0, 0,-1,0,0, 0,0,1,0, 0,0,0,1]); const vpR = M4.mul(proj, M4.mul(view, Rm)); const eR = [cam.eye[0], -cam.eye[1], cam.eye[2]];
       gl.bindFramebuffer(gl.FRAMEBUFFER, this.rfFB); gl.viewport(0, 0, this.rfW, this.rfH); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
       this.drawSky(vpR, eR, env, true); this.drawScene(scene, vpR, eR, env, { hdr: true, clipY: .012, refl: false, trans: false, clouds: false }, this.rfW, this.rfH);
     }
     // vanity / foyer mirror: second planar reflection about the mirror plane
     const mir = post && scene.interior && scene.mirror && this.Q.mirror;   // kept on every motion step: a mirror without its pass would show the wrong room
-    if (mir) { const m = scene.mirror, c = m.pos; let Rm, eR, cp;
+    if (mir) {
+      if (!this.rf2FB) {
+        const cur = this._sets && this._sets.get(this._curKey), hw = this.rfW, hh = this.rfH, gl2 = this.gl;
+        this.rf2Tex = this._tagTex(this.tex(hw, hh, gl2.RGBA16F, gl2.RGBA, gl2.HALF_FLOAT, gl2.LINEAR), `rt:mirrorRefl:${hw}x${hh}`);
+        const rd2 = gl2.createRenderbuffer(); gl2.bindRenderbuffer(gl2.RENDERBUFFER, rd2); gl2.renderbufferStorage(gl2.RENDERBUFFER, gl2.DEPTH_COMPONENT24, hw, hh);
+        this.rf2FB = this.fbo(this.rf2Tex, null, rd2);
+        if (cur) { cur.refs.rf2Tex = this.rf2Tex; cur.refs.rf2FB = this.rf2FB; cur.res.push({ t: 'tex', o: this.rf2Tex }, { t: 'rb', o: rd2 }, { t: 'fb', o: this.rf2FB }); }
+      }
+      const m = scene.mirror, c = m.pos; let Rm, eR, cp;
       const cc = c + m.dir * .006; // clip just in front of the glass so the mirror never reflects itself
       if (m.axis === 'x') { Rm = new Float32Array([-1,0,0,0, 0,1,0,0, 0,0,1,0, 2 * c,0,0,1]); eR = [2 * c - cam.eye[0], cam.eye[1], cam.eye[2]]; cp = [m.dir, 0, 0, -m.dir * cc]; }
       else { Rm = new Float32Array([1,0,0,0, 0,1,0,0, 0,0,-1,0, 0,0,2 * c,1]); eR = [cam.eye[0], cam.eye[1], 2 * c - cam.eye[2]]; cp = [0, 0, m.dir, -m.dir * cc]; }

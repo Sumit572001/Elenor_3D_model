@@ -196,13 +196,14 @@ function tipHide() { if (RES.tip) RES.tip.classList.remove('vis'); }
    (CORE_DWG.anchors; 72–95 % of the wall area coincides within 2.5 cm). The flip of each unit is the hand recorded against its brochure
    page (same / mirror / rotated). */
 function unitXf(u) {
-  const P = u && u.plan; if (!P || !P.tour || typeof FLATS === 'undefined' || !FLATS[P.tour]) return null;
+  const P = u && u.plan, meta = P && P.tour && (FLATS[P.tour] || (typeof FLAT_META !== 'undefined' && FLAT_META[P.tour]));
+  if (!P || !P.tour || !meta) return null;
   const A = typeof CORE_DWG !== 'undefined' && CORE_DWG.anchors[P.tour]; if (!A) return null;
-  const rear = u.view === 'hill', outer = TOWERS[u.tower].outer.includes(u.pos), lv = FLATS[P.tour].levels || [FLATS[P.tour]];
+  const rear = u.view === 'hill', outer = TOWERS[u.tower].outer.includes(u.pos);
   const flip = rear ? P.hand === 'mirror' : P.hand === 'rotated'; if (!flip && !(rear ? P.hand === 'same' : P.hand === 'mirror')) return null;
   if (u.tower === 'A' ? flip : (!flip && !(outer && rear))) return null;   // Tower A plans run +x from its end; Tower B's are mirrored, except the rear outer residence, drawn un-mirrored
   const sx = flip ? -1 : 1, X = (u.tower === 'A' ? -1 : 1) * A[0], Z = rear ? -A[1] : A[1], sz = rear ? 1 : -1, y = floorY(u.floor)[0] + .02;
-  const bx = lv[0].walls.reduce((a, w) => [Math.min(a[0], w[0]), Math.min(a[1], w[1]), Math.max(a[2], w[2]), Math.max(a[3], w[3])], [1e9, 1e9, -1e9, -1e9]);
+  const bx = meta.bbox || (meta.levels || [meta])[0].walls.reduce((a, w) => [Math.min(a[0], w[0]), Math.min(a[1], w[1]), Math.max(a[2], w[2]), Math.max(a[3], w[3])], [1e9, 1e9, -1e9, -1e9]);
   const xa = X + sx * bx[0], xb = X + sx * bx[2], za = Z + sz * bx[1], zb = Z + sz * bx[3];
   return { X, sx, Z, sz, y, rear, tower: u.tower, box: [Math.min(xa, xb), Math.min(za, zb), Math.max(xa, xb), Math.max(za, zb)] };
 }
@@ -238,6 +239,7 @@ function resInsertSync() {
   const cg = insGeo('core:' + t, () => coreGeo(t)); if (cg) parts.push({ geo: cg, M: new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, y, 0, 1]), dim: sel ? .3 : 0 }); else all = false;
   for (const pos of ['01', '02', '03', '04']) { const u = INV.units[t + '-' + RES.floor + '-' + pos], xf = u && !u.missing && unitXf(u); if (!xf) continue;
     const ui = UNITS.findIndex(x => x.id === u.plan.tour); if (ui < 0) continue;
+    if (!FLATS[u.plan.tour]) { ensureUnitSpec(u.plan.tour).then(() => resDirty()); all = false; continue; }
     const full = DEV.tier === 'high' || (u.id === sel && !DEV.phone), kl = u.plan.tour + ':l';
     let g = full ? insGeo(u.plan.tour + ':f', () => towerGeo(UNITS[ui], false)) : insGeo(kl, () => towerGeo(UNITS[ui], true));
     if (!g && full) { g = (INS.geos.get(kl) || {}).geo; all = false; }   // the lighter model stands in until the detailed one is ready
@@ -276,7 +278,7 @@ function resTourType(i) { // a residence type's 3D tour: shown in the tower at a
 function resReturn() { // from a residence's 3D tour back to its floor plan
   const id = S.sel && S.sel.id; S.sel = null;
   if (id) { const u = INV.units[id]; RES.tower = u.tower; RES.floor = u.floor; RES.unit = id; }
-  fade(() => { S.mode = 'ext'; curScene = extScene; flight = null; cam.near = .5; S.camEpoch++;
+  fade(() => { if (DEV.phone && typeof evictInt === 'function') evictInt(); S.mode = 'ext'; curScene = ensureExtScene(); flight = null; cam.near = .5; S.camEpoch++;
     RES.open = true; if (RES.list) { RES.pHidden = false; RES.pIn = true; } tourEl.classList.add('res'); S.view = VIEW_IDX('aerial');
     RES.step = !RES.tower ? 'tower' : RES.floor == null ? 'floor' : 'plan'; resRender(); resFly(RES.step, true);
     if (RES.step === 'plan') { RES.cutT = RES.tower; RES.cutY = RES.cutYT = floorY(RES.floor)[0] + CUT_H; }   // the tower is still open at its floor
@@ -292,7 +294,8 @@ function selCardData() {
     rooms: dh ? ROOM_KEYS.filter(k => k !== 'plan' && T.rooms && T.rooms[k]).map(k => ({ key: k, name: ROOM_NAMES[k] })) : [] };
 }
 function selBack() { // rooms → the cut-away model; the model → back onto the opened tower
-  if (S.mode === 'int' && !planView() && typeof FLATS !== 'undefined' && FLATS[UNITS[S.unit].id]) { S.introNext = true; goRoom(S.unit, 'plan'); }
+  const uid = UNITS[S.unit] && UNITS[S.unit].id;
+  if (S.mode === 'int' && !planView() && (FLATS[uid] || (typeof FLAT_META !== 'undefined' && FLAT_META[uid]))) { S.introNext = true; goRoom(S.unit, 'plan'); }
   else resReturn(); }
 /* ---------- on the tower: bar, floor scale and residence card (the selection happens on the building itself) ---------- */
 const CUT_COL = { none: [.66, .63, .58], available: [.30, .62, .38], reserved: [.80, .60, .28], sold: [.38, .38, .37], hold: [.36, .46, .68], miss: [.26, .26, .28] };
@@ -364,7 +367,7 @@ function applyRoute(r, fromPop) {
   if (!r) { if (S.mode === 'int' && S.sel) { S.sel = null; goView(RES.prevView); } else if (RES.open) { resClose(true); goView(RES.prevView); } return; }
   if (r.tour) { RES.tower = r.tower; RES.floor = r.floor; RES.unit = r.unit; if (!(S.mode === 'int' && S.sel && S.sel.id === r.unit)) resEnter3DFromRoute(r.unit); return; }
   if (S.mode === 'int') { S.sel = null; RES.tower = r.tower; RES.floor = r.floor; RES.unit = r.unit;
-    fade(() => { S.mode = 'ext'; curScene = extScene; flight = null; cam.near = .5; resOpen(false); if (RES.step === 'plan') { RES.cutT = RES.tower; RES.cutY = RES.cutYT = floorY(RES.floor)[0] + CUT_H; } }); return; }   // same opening height as resTick / resReturn
+    fade(() => { if (DEV.phone && typeof evictInt === 'function') evictInt(); S.mode = 'ext'; curScene = ensureExtScene(); flight = null; cam.near = .5; resOpen(false); if (RES.step === 'plan') { RES.cutT = RES.tower; RES.cutY = RES.cutYT = floorY(RES.floor)[0] + CUT_H; } }); return; }   // same opening height as resTick / resReturn
   RES.tower = r.tower; RES.floor = r.floor; RES.unit = r.unit;
   if (!RES.open) resOpen(!fromPop); else resGoto({ tower: r.tower, floor: r.floor, unit: r.unit }, false);
 }

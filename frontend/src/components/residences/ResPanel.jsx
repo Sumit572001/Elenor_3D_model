@@ -89,7 +89,9 @@ function PlanSVG({ T, f, onLoad, onError }) {
         const pts = O[u.pos]; if (!pts) return null; const go = () => T.resUnit(u.id);
         return <polygon key={u.id} className={'rp-up st-' + (u.status || 'none') + (u.id === sel ? ' on' : '')} data-u={u.id} points={T.poly(pts)} tabIndex={0} role="button"
           aria-label={`Unit ${u.pos}, ${u.cfg}, ${T.statusTxt(u)}`} onClick={go} onKeyDown={keyAct(go)}
-          onPointerEnter={() => T.resHover('hoverU', u.pos)} onPointerLeave={() => T.resHover('hoverU', null)} />;
+          onPointerEnter={() => { T.resHover('hoverU', u.pos); if (u.plan && u.plan.tour && T.prefetchUnit) T.prefetchUnit(u.plan.tour); }}
+          onPointerDown={() => { if (u.plan && u.plan.tour && T.prefetchUnit) T.prefetchUnit(u.plan.tour); }}
+          onPointerLeave={() => T.resHover('hoverU', null)} />;
       })}
       {c && <g className="rp-tag" transform={`translate(${c[0]},${c[1]})`}><rect x="-118" y="-26" width="236" height="52" rx="4" /><text y="8">Unit {su.pos} · {su.cfg}</text></g>}
     </svg>
@@ -147,7 +149,10 @@ function UnitDetail({ T, u }) {
       </ul>
       <button className="rp-pl" data-pg={u.page} onClick={plan}><img src={T.ASSETS.img['plan' + u.page]} alt="" loading="lazy" /><span>{P.title}<small>Brochure p. {u.page} · view plan</small></span></button>
       <div className="rp-act">
-        {P.tour ? <button className="rp-go" data-go3d="plan" onClick={() => T.resEnter3D(T.RES.unit, 'plan')}>Explore in 3D</button> : <button className="rp-go" disabled>No 3D tour for this plan yet</button>}
+        {P.tour ? <button className="rp-go" data-go3d="plan"
+          onPointerEnter={() => T.prefetchUnit && T.prefetchUnit(P.tour)}
+          onPointerDown={() => T.prefetchUnit && T.prefetchUnit(P.tour)}
+          onClick={() => T.resEnter3D(T.RES.unit, 'plan')}>Explore in 3D</button> : <button className="rp-go" disabled>No 3D tour for this plan yet</button>}
         <button className="rp-enq" onClick={() => T.openBooking()}>Enquire about this residence</button>
       </div>
       {(hand || P.note) && <p className="rp-note">{[hand, P.note || ''].filter(Boolean).join(' ')}</p>}
@@ -177,7 +182,10 @@ function PlanStep({ T }) {
       <div className="rp-units">
         {f.units.map(x => (
           <button key={x.id} className={'rp-ur' + (x.id === R.unit ? ' on' : '') + (x.missing ? ' miss' : '')} data-u={x.id} disabled={x.missing}
-            onClick={() => T.resUnit(x.id)} onPointerEnter={() => T.resHover('hoverU', x.pos)} onPointerLeave={() => T.resHover('hoverU', null)}>
+            onClick={() => T.resUnit(x.id)}
+            onPointerEnter={() => { T.resHover('hoverU', x.pos); if (x.plan && x.plan.tour && T.prefetchUnit) T.prefetchUnit(x.plan.tour); }}
+            onPointerDown={() => { if (x.plan && x.plan.tour && T.prefetchUnit) T.prefetchUnit(x.plan.tour); }}
+            onPointerLeave={() => T.resHover('hoverU', null)}>
             <span className="rp-un">{x.pos}</span>
             <span className="rp-ui"><b>{x.cfg || 'Not shown in the brochure'}</b><em>{x.plan ? T.fmtSqft(x.plan.sqft) + ' sq.ft. carpet · ' + (x.view === 'hill' ? 'Hill view' : 'City view') : 'Ask our sales team'}</em></span>
             <span className={'rp-us ' + st(x)}>{T.statusTxt(x)}</span>

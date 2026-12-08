@@ -107,7 +107,7 @@ try {
       };
     }).catch(() => null);
     if (st) console.log(`[poll ${i * 5}s]`, JSON.stringify(st));
-    if (st && st.ready && st.texLevel >= Math.min(4096, st.maxTex || 4096)) break;
+    if (st && st.ready && st.texLevel >= Math.min(4096, st.maxTex || 4096) && st.sky === '8k') break;
     await page.waitForTimeout(5000);
   }
 
@@ -140,23 +140,25 @@ try {
     }, s);
 
     // Wait for shaders ready + still accumulation converged + fader off
+    const expectedScene = s.type === 'ext' ? 'ext' : `${s.unit}:${s.room}`;
     for (let w = 0; w < 250; w++) {
-      const st = await page.evaluate(() => {
+      const st = await page.evaluate(exp => {
         if (window.P) window.P.roam = false;
         window.S.idle = 0;
         const f = document.getElementById('fader');
         const loader = document.getElementById('loader');
+        const scMatch = window.curScene?.id === exp;
         const okReady = window.eng.ready(window.eng.mainKeys(window.curScene, window.eng.texOn));
         const skyOk = window.eng.ready([window.eng.skyKey(window.eng.texOn)]);
         const accT = Math.max(4, Math.min(window.P?.accum || 8, Math.round(800 / Math.max(16, window.M.restMs || 16))));
         const accOk = window.M.accN >= accT && window.M.idleT > 0 && !window.M.dirty;
         const faderOff = (!f || !f.classList.contains('on')) && (!loader || loader.classList.contains('done'));
         return {
-          done: okReady && skyOk && accOk && faderOff && window.eng.lastDrawn > 0,
-          okReady, skyOk, accN: window.M.accN, accT, idleT: window.M.idleT, dirty: window.M.dirty,
+          done: scMatch && okReady && skyOk && accOk && faderOff && window.eng.lastDrawn > 0,
+          scMatch, okReady, skyOk, accN: window.M.accN, accT, idleT: window.M.idleT, dirty: window.M.dirty,
           faderOff, drawn: window.eng.lastDrawn, scene: window.curScene?.id,
         };
-      });
+      }, expectedScene);
       if (st.done) break;
       if (w > 0 && w % 25 === 0) console.log(`  waiting ${s.id} (${(w * 0.4).toFixed(0)}s):`, JSON.stringify(st));
       await page.waitForTimeout(400);

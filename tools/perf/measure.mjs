@@ -58,7 +58,9 @@ function diskAudit() {
     const g = parts[0] === 'assets' ? (parts[2] || 'assets_root') : parts[0];
     groups[g] = (groups[g] || 0) + f.bytes;
   }
-  const offlinePath = 'C:\\Users\\sumit verma\\Downloads\\Nyati_Elenor_3D_Tour.html';
+  const builtSingle = path.join(ROOT, 'Nyati_Elenor_3D_Virtual_Tour.html');
+  const legacySingle = 'C:\\Users\\sumit verma\\Downloads\\Nyati_Elenor_3D_Tour.html';
+  const offlinePath = fs.existsSync(builtSingle) ? builtSingle : legacySingle;
   const offlineBytes = fs.existsSync(offlinePath) ? fs.statSync(offlinePath).size : 0;
   return {
     hostedMB: +(totalBytes / 1048576).toFixed(2),
@@ -140,10 +142,11 @@ try {
     let inv = [], flats = {};
     if (prof.collectInventory) {
       inv = await page.evaluate(() => window.__tour.gpuInventory());
-      flats = await page.evaluate(() => {
+      flats = await page.evaluate(async () => {
         const out = {};
         if (window.extScene) out.exterior = { verts: window.extScene.verts, cats: window.extScene.cats };
         for (const u of window.UNITS) {
+          if (typeof window.ensureUnitSpec === 'function') await window.ensureUnitSpec(u.id);
           const g = window.flatGeo(u);
           out[u.id] = {
             name: u.name,

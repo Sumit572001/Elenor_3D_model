@@ -13,7 +13,10 @@ export default function ViewChips() {
   return (
     <nav id="views" ref={nav} aria-label="Views">
       {chips.map(c => (
-        <button key={c.key} className={'chip' + (c.on ? ' on' : '')} onClick={() => T.pickChip(c.key)}>
+        <button key={c.key} className={'chip' + (c.on ? ' on' : '')}
+          onPointerEnter={() => c.key[0] !== 'v' && T.prefetchRoom && T.prefetchRoom(c.key)}
+          onPointerDown={() => c.key[0] !== 'v' && T.prefetchRoom && T.prefetchRoom(c.key)}
+          onClick={() => T.pickChip(c.key)}>
           <span className="n">{c.n}</span>{c.label}
         </button>
       ))}

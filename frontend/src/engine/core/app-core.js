@@ -207,8 +207,12 @@ async function enhance(t0) { // background: material tiers up to what this devic
   chip(null);
   console.log((texLevel >= 4096 ? '4K' : texLevel + 'px') + ' materials on loaded in', Math.round(performance.now() - t0), 'ms');
   if (skyLv(S.tod) !== '2k') await loadSky(S.tod, skyLv(S.tod));
-  for (const k of ['dusk', 'night', 'day']) if (!skyLevel[k]) await loadSky(k, '2k');
-  if (ASSETS.img && ASSETS.img.sky_dusk) { const [sd, sn] = await Promise.all([loadImg(ASSETS.img.sky_dusk), loadImg(ASSETS.img.sky_night)]); if (sd) eng.setSky('dusk', sd); if (sn) eng.setSky('night', sn); }
+  if (!DEV.phone) {
+    for (const k of ['dusk', 'night', 'day']) if (!skyLevel[k]) await loadSky(k, '2k');
+    if (ASSETS.img && ASSETS.img.sky_dusk) { const [sd, sn] = await Promise.all([loadImg(ASSETS.img.sky_dusk), loadImg(ASSETS.img.sky_night)]); if (sd) eng.setSky('dusk', sd); if (sn) eng.setSky('night', sn); }
+  } else if (ASSETS.img && ASSETS.img['sky_' + S.tod]) {
+    const sc = await loadImg(ASSETS.img['sky_' + S.tod]); if (sc) eng.setSky(S.tod, sc);
+  }
 }
 
 let texQueue = Promise.resolve();
@@ -251,8 +255,8 @@ function fitOrbit(o, e) { // smallest orbit radius that keeps the whole model (p
   return 60; }
 /* how far each view pulls back: far enough to take in the whole project, never so far that the towers shrink into the generic surroundings
    (aerial home 331 m, front 113 m, back 233 m; measured frames in tools/zoomcheck.py) */
-const VIEW_RMAX = REAL_CTX ? { aerial: 360, front: 150, back: 270 } : { aerial: 440, front: 205, back: 300 };   // real context: detailed to about 350 m around the towers; the views stop where it is still complete
-const viewLimits = k => k === 'roof' ? { rMin: 22, rMax: 95, pMin: .14, pMax: 1.25 } : { rMin: 28, rMax: VIEW_RMAX[k] || 440, pMin: -.12, pMax: 1.48 };
+const viewLimits = k => { const RMAX = REAL_CTX ? { aerial: 360, front: 150, back: 270 } : { aerial: 440, front: 205, back: 300 };
+  return k === 'roof' ? { rMin: 22, rMax: 95, pMin: .14, pMax: 1.25 } : { rMin: 28, rMax: RMAX[k] || 440, pMin: -.12, pMax: 1.48 }; };
 /* the exterior camera stays inside the modelled context: above the ground everywhere and, once it has left the site, above the trees and the
    neighbouring blocks. Pulling back from an eye-level view therefore rises over them (a crane move) instead of passing through trunks,
    roofs or the hill behind. The authored home views all sit above this floor, so none of them changes. */
@@ -453,69 +457,208 @@ function fade(cb, push) {   // push: the outgoing still keeps moving in while th
     setTimeout(() => { cb(); if (n !== FADE_N) return; requestAnimationFrame(() => requestAnimationFrame(() => { if (n !== FADE_N) return; x.style.opacity = 0; setTimeout(done, 1150); })); }, 120);
     return; }
   setTimeout(() => { cb(); if (n !== FADE_N) return; requestAnimationFrame(() => requestAnimationFrame(() => { if (n !== FADE_N) return; x.style.opacity = ''; x.style.transform = ''; x.classList.add('go'); })); }, 30); }
+function ensureExtScene() {
+  if (!eng) return null;
+  if (!extScene || extScene._dropped) {
+    extScene = eng.makeScene(buildExterior(), { id: 'ext', interior: false, shadowMin: [-150, -2, -110], shadowMax: [80, 131, 84] });
+    extScene._dropped = false;
+  }
+  return extScene;
+}
+function evictInt() {
+  for (const [k0, g0] of GEO) { GEO.delete(k0); if (eng) eng.dropGeo(g0); }
+  for (const id in intCache) delete intCache[id];
+  if (typeof clearFlatCaches === 'function') clearFlatCaches();
+  for (const k in _preCPU) delete _preCPU[k];
+  for (const k in RTEX) { const r = RTEX[k]; if (r && r.tex && eng) eng.dropTexture(r.tex); delete RTEX[k]; }
+  for (const k in HTEX) { const h = HTEX[k]; if (h && h.tex && eng) eng.dropTexture(h.tex); delete HTEX[k]; }
+  for (const k in GIT) { const g = GIT[k]; if (g && g.tex && eng) eng.dropTexture(g.tex); delete GIT[k]; }
+  OUT.key = null; OUT.ok = false; OUT.at = null;
+  if (eng) { eng.dropOut(true); eng.dropCube(); }
+}
 function goView(i, instant) {
+  _navTok++;
   stopFlightHooks(); RES.flyIn = false; const v = EXTERIOR_VIEWS[i]; S.view = i; S.idle = 0; S.camEpoch++; S.sel = null; RES.prevView = i; if (RES.open) resClose(true);
   const to = orbitFromView(v);
   if (S.mode !== 'ext' || instant) {
-    const enter = () => { S.mode = 'ext'; curScene = extScene; Object.assign(orbit, to); flight = null; cam.near = .5; S.cloud = 0; buildUI(); };
+    const enter = () => { if (S.mode !== 'ext' && DEV.phone) evictInt(); S.mode = 'ext'; curScene = ensureExtScene(); Object.assign(orbit, to); flight = null; cam.near = .5; S.cloud = 0; buildUI(); };
     if (instant) enter(); else fade(enter); return; }
   const from = { target: orbit.target.slice(), r: orbit.r, yaw: orbit.yaw, pitch: orbit.pitch, fov: orbit.fov };
   const lift = (v.key === 'roof' || EXTERIOR_VIEWS[S.prevView || 0]?.key === 'roof') ? .55 : .18;
   flight = { from, to, t: 0, dur: 3.0, lift }; S.prevView = i; buildUI();
 }
 /* plan-exact flats: the whole flat is uploaded once per unit and turn; each stop shares it with its own lighting region */
-const GEO = new Map();
+const GEO = new Map(), _preCPU = {}, _stopInflight = {};
+let _urgentUnit = null, _navTok = 0;
+const _idleSlice = () => new Promise(res => {
+  const step = () => {
+    if (typeof M !== 'undefined' && (performance.now() - M.moveT < 160 || flight)) { requestAnimationFrame(step); return; }
+    res();
+  };
+  if (typeof requestIdleCallback === 'function') requestIdleCallback(() => step(), { timeout: 60 });
+  else setTimeout(step, 4);
+});
+function _yieldFor(uid) { return () => (_urgentUnit === uid ? Promise.resolve() : _idleSlice()); }
 function stopScene(ui, key) {
   const isLow = !!(DEV.phone || DEV.tier === 'low');
   const u = UNITS[ui], sp = stopParams(u, key), gk = u.id + ':' + sp.rot + (isLow ? ':L' : ':H');
   let G = GEO.get(gk);
   if (G) { GEO.delete(gk); GEO.set(gk, G); }
-  else { const a = sp.geo(); G = {
+  else {
+    const pre = _preCPU[gk]; if (pre) delete _preCPU[gk];
+    const a = pre || sp.geo();
+    G = {
       opaque: eng.uploadRoomMerged(a.o, sp.roomBoxes),
       trans: a.t.length ? eng.uploadRoomMerged(a.t, sp.roomBoxes) : null,
       instO: eng.uploadInstanced(a.insts, false, sp.roomBoxes),
       instT: eng.uploadInstanced(a.insts, true, sp.roomBoxes),
       verts: (a.o.length + a.t.length) / 13
     }; GEO.set(gk, G);
-    geoTrim(); }
+    geoTrim(gk);
+  }
   return Object.assign({ opaque: G.opaque, trans: G.trans, instO: G.instO, instT: G.instT, verts: G.verts, geoKey: gk, visMask: sp.visMask, hasWin: sp.hasWin }, sp.params);
 }
-function geoTrim() { // whole flats are large: phones and small chips keep one in video memory
+async function stopSceneAsync(ui, key, preGpu = true) {
+  const isLow = !!(DEV.phone || DEV.tier === 'low');
+  const u = UNITS[ui]; if (!u) return null;
+  await ensureUnitSpec(u.id);
+  const sp = await stopParamsAsync(u, key, _yieldFor(u.id));
+  if (!sp) return null;
+  const gk = u.id + ':' + sp.rot + (isLow ? ':L' : ':H');
+  if (GEO.get(gk)) return stopScene(ui, key);
+  if (!preGpu) {
+    if (!_preCPU[gk]) { for (const k in _preCPU) delete _preCPU[k]; _preCPU[gk] = sp.geo(); }
+    return null;
+  }
+  if (!_stopInflight[gk]) {
+    const yieldFn = _yieldFor(u.id);
+    _stopInflight[gk] = (async () => {
+      const pre = _preCPU[gk]; if (pre) delete _preCPU[gk];
+      if (!pre) await yieldFn();
+      const a = pre || sp.geo();
+      await yieldFn();
+      const opq = eng.uploadRoomMergedAsync ? await eng.uploadRoomMergedAsync(a.o, sp.roomBoxes, yieldFn) : eng.uploadRoomMerged(a.o, sp.roomBoxes);
+      const trn = a.t.length ? (eng.uploadRoomMergedAsync ? await eng.uploadRoomMergedAsync(a.t, sp.roomBoxes, yieldFn) : eng.uploadRoomMerged(a.t, sp.roomBoxes)) : null;
+      await yieldFn();
+      const instO = eng.uploadInstanced(a.insts, false, sp.roomBoxes);
+      await yieldFn();
+      const instT = eng.uploadInstanced(a.insts, true, sp.roomBoxes);
+      const gNew = { opaque: opq, trans: trn, instO, instT, verts: (a.o.length + a.t.length) / 13 };
+      GEO.set(gk, gNew);
+      geoTrim(gk);
+      return gNew;
+    })().finally(() => { delete _stopInflight[gk]; });
+  }
+  await _stopInflight[gk];
+  return stopScene(ui, key);
+}
+const _prefetchState = { q: Promise.resolve(), seen: new Set() };
+function prefetchUnit(uiOrId) {
+  if (!eng || typeof ensureUnitSpec !== 'function') return;
+  const ui = typeof uiOrId === 'number' ? uiOrId : UNITS.findIndex(x => x.id === uiOrId);
+  const u = UNITS[ui]; if (!u) return;
+  const key = 'u:' + u.id + ':' + S.mode;
+  if (_prefetchState.seen.has(key)) return;
+  _prefetchState.seen.add(key);
+  _prefetchState.q = _prefetchState.q.then(async () => {
+    await ensureUnitSpec(u.id);
+    const keep = DEV.tier === 'high' ? 3 : DEV.tier === 'mid' ? 2 : 1;
+    const canUploadGpu = S.mode === 'ext' || GEO.size < keep || (UNITS[S.unit] && UNITS[S.unit].id === u.id);
+    if (canUploadGpu) await stopSceneAsync(ui, S.room && S.room !== 'plan' ? S.room : 'living', true);
+    else await flatGeoAsync(u, _yieldFor(u.id));
+  }).catch(() => {}).finally(() => { setTimeout(() => _prefetchState.seen.delete(key), 3000); });
+}
+function prefetchRoom(roomKey) {
+  if (!eng || !roomKey || roomKey === S.room || roomKey[0] === 'v') return;
+  const u = UNITS[S.unit]; if (!u) return;
+  const pk = 'r:' + u.id + ':' + roomKey;
+  if (_prefetchState.seen.has(pk)) return;
+  _prefetchState.seen.add(pk);
+  _prefetchState.q = _prefetchState.q.then(async () => {
+    await ensureUnitSpec(u.id);
+    if (roomKey === 'plan') {
+      if (!inTower() && !(DEV.phone || DEV.tier === 'low')) planScene(S.unit);
+      return;
+    }
+    const canGpu = (DEV.tier === 'high' || DEV.tier === 'mid') && !DEV.phone;
+    await stopSceneAsync(S.unit, roomKey, canGpu);
+  }).catch(() => {}).finally(() => { setTimeout(() => _prefetchState.seen.delete(pk), 3000); });
+}
+function geoTrim(protectKey) { // whole flats are large: phones and small chips keep one in video memory (never evicting active or target scenes)
   const keep = DEV.tier === 'high' ? 3 : DEV.tier === 'mid' ? 2 : 1;
-  while (GEO.size > keep) { const [k0, g0] = GEO.entries().next().value; GEO.delete(k0); eng.dropGeo(g0); for (const id in intCache) if (intCache[id].geoKey === k0) delete intCache[id]; } }
+  const curKey = curScene && curScene.geoKey;
+  for (const [k0, g0] of GEO) {
+    if (GEO.size <= keep) break;
+    if (k0 === curKey || k0 === protectKey) continue;
+    GEO.delete(k0); eng.dropGeo(g0);
+    for (const id in intCache) if (intCache[id].geoKey === k0) delete intCache[id];
+  }
+}
 function planScene(ui) {
   const isLow = !!(DEV.phone || DEV.tier === 'low');
   const u = UNITS[ui], gk = u.id + ':plan:' + (isLow ? 'L' : 'H'); let G = GEO.get(gk);
   if (G) { GEO.delete(gk); GEO.set(gk, G); }
-  else { const a = planGeo(u); G = { opaque: eng.uploadGrouped(a.o), trans: a.t.length ? eng.uploadGrouped(a.t) : null, verts: (a.o.length + a.t.length) / 13 }; GEO.set(gk, G); geoTrim(); }
+  else { const a = planGeo(u); G = { opaque: eng.uploadGrouped(a.o), trans: a.t.length ? eng.uploadGrouped(a.t) : null, verts: (a.o.length + a.t.length) / 13 }; GEO.set(gk, G); geoTrim(gk); }
   return Object.assign({ opaque: G.opaque, trans: G.trans, verts: G.verts, geoKey: gk }, planParams(u));
 }
+function _finishGoRoom(ui, kUse, sc, inT, was) {
+  const u = UNITS[ui];
+  if (inT && DEV.phone) evictInt();
+  S.mode = 'int'; S.unit = ui; S.room = kUse; S.idle = 0;
+  curScene = sc;
+  geoTrim();
+  if (inT) { const o = inTowerOrbit(S.sel.xf); Object.assign(porb, { target: o.target, yaw: o.yaw, pitch: o.pitch, fov: o.fov, r: o.r }); porb.box = o.box; porb.L.rMax = porb.r * 1.9; cam.near = .25; resInsertSync(); }
+  else if (kUse === 'plan') { const P0 = curScene.plan; Object.assign(porb, { target: P0.centre.slice(), yaw: .32, pitch: .96, fov: 40 }); porb.r = fitOrbit(porb, P0.ext) * ((cssW || canvas.clientWidth) > 760 ? 1.24 : 1.2);
+    porb.box = [P0.ext[0], P0.ext[1], P0.ext[2], P0.ext[3]]; porb.L.rMax = porb.r * 1.9; cam.near = .25; }
+  else { Object.assign(look, lookFrom(curScene.cam)); cam.near = .05; }
+  flight = null; S.camEpoch++;
+  const back = kUse === 'plan' && was ? roomOrbit(ui, was, { target: porb.target.slice(), r: porb.r, yaw: porb.yaw, pitch: porb.pitch, fov: porb.fov }, inT ? S.sel.xf : null) : null;
+  if (back) { S.intro = { kind: 'plan', t: 0, dur: 1.7, from: { target: back.target, r: back.r, pitch: back.pitch, yaw: back.yaw } }; S.introNext = false; }
+  else if (S.introNext) { S.intro = kUse === 'plan' ? { kind: 'plan', t: 0, dur: S.introTower ? 1.5 : 1.7, from: S.introTower ? { r: porb.r * 1.45, pitch: Math.min(1.42, porb.pitch + .12), yaw: porb.yaw - .35 } : { r: porb.r * 2.3, pitch: Math.min(1.42, porb.pitch + .38), yaw: porb.yaw + .7 } } : { kind: 'room', t: 0, dur: S.introDrop ? 2.2 : 1.3, drop: !!S.introDrop }; S.introNext = false; } else S.intro = null;
+  S.introTower = false; S.introDrop = false; S.dive = null;
+  buildUI(); M.dirty = true; if (HOST && HOST.wake) HOST.wake();
+  const rIdx = ROOM_KEYS.indexOf(kUse);
+  if (rIdx >= 0 && rIdx + 1 < ROOM_KEYS.length) setTimeout(() => prefetchRoom(ROOM_KEYS[rIdx + 1]), 120);
+}
 function goRoom(ui, key, instant) {
-  const go = () => {
-    const flat = typeof FLATS !== 'undefined' && FLATS[UNITS[ui].id];
-    if (key === 'plan' && !flat) key = 'living';
-    if (S.sel && UNITS[ui].id !== S.sel.tour) S.sel = null;   // another residence type: no longer the selected unit
-    const was = S.mode === 'int' && S.unit === ui && S.room !== 'plan' ? S.room : null;   // the room being left, for the way back to the plan stage
-    S.mode = 'int'; S.unit = ui; S.room = key; S.idle = 0;
-    const id = UNITS[ui].id + ':' + key;
-    const inT = key === 'plan' && S.sel && S.sel.xf && extScene;   // the residence is shown where it stands in the tower, not as a separate model
-    if (inT) { /* the exterior scene carries the model */ } else
-    if (!intCache[id]) { if (key === 'plan') intCache[id] = Object.assign(planScene(ui), { id });
-      else if (flat) intCache[id] = Object.assign(stopScene(ui, key), { id });
-      else { const r = buildInterior(UNITS[ui], key); intCache[id] = eng.makeScene(r.b, Object.assign(r, { id })); delete intCache[id].b; } }
-    curScene = inT ? extScene : intCache[id];
-    if (inT) { const o = inTowerOrbit(S.sel.xf); Object.assign(porb, { target: o.target, yaw: o.yaw, pitch: o.pitch, fov: o.fov, r: o.r }); porb.box = o.box; porb.L.rMax = porb.r * 1.9; cam.near = .25; resInsertSync(); }
-    else if (key === 'plan') { const P0 = curScene.plan; Object.assign(porb, { target: P0.centre.slice(), yaw: .32, pitch: .96, fov: 40 }); porb.r = fitOrbit(porb, P0.ext) * ((cssW || canvas.clientWidth) > 760 ? 1.24 : 1.2);   // room for the residence card beside / below
-      porb.box = [P0.ext[0], P0.ext[1], P0.ext[2], P0.ext[3]]; porb.L.rMax = porb.r * 1.9; cam.near = .25; }
-    else { Object.assign(look, lookFrom(curScene.cam)); cam.near = .05; }
-    flight = null; S.camEpoch++;
-    const back = key === 'plan' && was ? roomOrbit(ui, was, { target: porb.target.slice(), r: porb.r, yaw: porb.yaw, pitch: porb.pitch, fov: porb.fov }, inT ? S.sel.xf : null) : null;
-    if (back) { S.intro = { kind: 'plan', t: 0, dur: 1.7, from: { target: back.target, r: back.r, pitch: back.pitch, yaw: back.yaw } }; S.introNext = false; }   // back from a room: the view opens out from above that room
-    else if (S.introNext) { S.intro = key === 'plan' ? { kind: 'plan', t: 0, dur: S.introTower ? 1.5 : 1.7, from: S.introTower ? { r: porb.r * 1.45, pitch: Math.min(1.42, porb.pitch + .12), yaw: porb.yaw - .35 } : { r: porb.r * 2.3, pitch: Math.min(1.42, porb.pitch + .38), yaw: porb.yaw + .7 } } : { kind: 'room', t: 0, dur: S.introDrop ? 2.2 : 1.3, drop: !!S.introDrop }; S.introNext = false; } else S.intro = null;
-    S.introTower = false; S.introDrop = false; S.dive = null;
-    buildUI();
+  const tok = ++_navTok, u = UNITS[ui];
+  const enter = async () => {
+    if (_navTok !== tok) return;
+    _urgentUnit = u.id;
+    try {
+      const flatReady = typeof FLATS !== 'undefined' && FLATS[u.id];
+      if (!flatReady) await ensureUnitSpec(u.id);
+      if (_navTok !== tok) return;
+      const flat = typeof FLATS !== 'undefined' && FLATS[u.id];
+      let kUse = key;
+      if (kUse === 'plan' && !flat) kUse = 'living';
+      if (S.sel && u.id !== S.sel.tour) S.sel = null;
+      const was = S.mode === 'int' && S.unit === ui && S.room !== 'plan' ? S.room : null;
+      const inT = kUse === 'plan' && S.sel && S.sel.xf && (extScene || ensureExtScene());
+      const id = u.id + ':' + kUse;
+      let sc = inT ? ensureExtScene() : intCache[id];
+      if (!sc && !inT) {
+        if (kUse === 'plan') intCache[id] = Object.assign(planScene(ui), { id });
+        else if (flat) intCache[id] = Object.assign(await stopSceneAsync(ui, kUse, true), { id });
+        else { const r = buildInterior(u, kUse); intCache[id] = eng.makeScene(r.b, Object.assign(r, { id })); delete intCache[id].b; }
+        sc = intCache[id];
+      }
+      if (_navTok !== tok || !sc) return;
+      _finishGoRoom(ui, kUse, sc, inT, was);
+    } finally { if (_urgentUnit === u.id) _urgentUnit = null; }
   };
-  if (instant) go(); else fade(go);
+  if (instant) {
+    if (typeof FLATS !== 'undefined' && FLATS[u.id]) {
+      let kUse = key;
+      if (S.sel && u.id !== S.sel.tour) S.sel = null;
+      const was = S.mode === 'int' && S.unit === ui && S.room !== 'plan' ? S.room : null;
+      const inT = kUse === 'plan' && S.sel && S.sel.xf && (extScene || ensureExtScene());
+      const id = u.id + ':' + kUse;
+      const sc = inT ? ensureExtScene() : intCache[id];
+      if (sc) { _finishGoRoom(ui, kUse, sc, inT, was); return; }
+    }
+    enter();
+  } else fade(() => { enter(); });
 }
 /* exterior → residence: the camera flies to the residence's own floor and side of the tower, then the view dissolves
    into its cut-away model (or room), which settles into place — one continuous move instead of a cut */
@@ -542,7 +685,7 @@ function flyIntoResidence(ui, room, sel) {
   RES.flyIn = !!su;
 }
 function stopFlightHooks() { if (flight && flight.then) flight.then = null; if (S.busy && !RES.open) tourEl.classList.remove('res'); S.busy = false; }
-function setTod(t) { if (!TOD[t]) return; S.tod = t; uiNotify(); }
+function setTod(t) { if (!TOD[t]) return; S.tod = t; if (ASSETS.img && ASSETS.img['sky_' + t] && eng && !eng.skyTex[t]) loadImg(ASSETS.img['sky_' + t]).then(s => { if (s) { eng.setSky(t, s); M.dirty = true; } }); uiNotify(); }
 function setMode(m) { stopAuto();
   if (m === 'res') { if (S.mode === 'int') resReturn(); else if (!RES.open) resOpen(); return; }
   if (m === 'ext') { if (RES.open) { resClose(); return; } if (S.mode === 'ext') return; S.sel = null; goView(S.view); resPush(); return; }
@@ -774,12 +917,12 @@ function qualityWatch(ft, ok, now) {
   else QUAL.slow = Math.max(0, QUAL.slow - ft * .5); }
 function setTier(t) {
   DEV.tier = t; P = Object.assign({}, PERF[t]);
-  if (DEV.phone) Object.assign(P, { cap: 1.5, budget: 1.5e6, msaa: 2, start: 4, accum: 8, tex: 1024 });
+  if (DEV.phone) Object.assign(P, { cap: 1.5, budget: 1.5e6, msaa: 1, start: 4, accum: 8, tex: 1024 });
   else if (DEV.tablet) Object.assign(P, { cap: 1.5, budget: 2.6e6, msaa: 2, start: 3, accum: 8 });
   else if (DEV.touchCap) P.cap = Math.min(P.cap, 1.5);
   DEV.maxTex = Math.min(DEV.maxTex0, P.tex);
   eng.aniso = t === 'low' && !DEV.phone ? 8 : 16;
-  if (DEV.phone) { eng.setShadowSize(1024); eng.setOccSize(512); eng.setCubeSize(256); }
+  if (DEV.phone) { eng.setShadowSize(1024); eng.setOccSize(256); eng.setCubeSize(128); }
   else if (DEV.tablet) { eng.setShadowSize(2048); eng.setOccSize(1024); eng.setCubeSize(256); }
   else { const g = PROF_GPU[t]; eng.setShadowSize(g.shadow); eng.setCubeSize(g.cube); }   // sun shadow map and room capture sized per profile
   document.documentElement.classList.toggle('lowfx', t === 'low' && !DEV.phone);
@@ -861,13 +1004,13 @@ function viewFov(f) { // portrait screens: widen the vertical angle so the autho
 const OUT = { key: null, at: null, typ: {} };
 const OUT_M = 4;   // the residence's own box (its walls with 4 m around, 1 m under its floor to 1 m over its ceiling) is cleared out of the tower; the rendered pictures were made with the same box
 function outPlace() {
-  if (S.mode !== 'int' || S.room === 'plan' || !extScene || typeof FLATS === 'undefined' || typeof unitXf !== 'function') return null;
-  const u = UNITS[S.unit], F = u && FLATS[u.id], st = F && F.stops && F.stops[S.room]; if (!st) return null;
+  if (S.mode !== 'int' || S.room === 'plan' || typeof unitXf !== 'function') return null;
+  const u = UNITS[S.unit], F = u && ((typeof FLATS !== 'undefined' && FLATS[u.id]) || (typeof FLAT_META !== 'undefined' && FLAT_META[u.id])), st = F && F.stops && F.stops[S.room]; if (!st) return null;
   let xf = S.sel && S.sel.tour === u.id ? S.sel.xf : null, id = xf ? S.sel.id : null;
   if (!xf) { let c = OUT.typ[u.id]; if (c === undefined) { c = null; try { const L = Object.values(INV.units).filter(q => q.plan && q.plan.tour === u.id && unitXf(q)).sort((a, b) => Math.abs((+a.floor || 99) - 12) - Math.abs((+b.floor || 99) - 12)); if (L[0]) c = { id: L[0].id, xf: unitXf(L[0]) }; }
       catch (err) { console.warn('outlook: no placed unit found for', u.id, err); } if (Object.keys(INV.units).length) OUT.typ[u.id] = c; }
     if (!c) return null; xf = c.xf; id = c.id; }
-  const top = Math.max(0, ...(F.levels || []).map(l => l.y || 0)) + 2.85, e = st.eye;
+  const lvs = F.lvY || (F.levels || []).map(l => l.y || 0), top = Math.max(0, ...lvs) + 2.85, e = st.eye;
   return { id, xf, st, eye: [xf.X + xf.sx * e[0], xf.y + e[1], xf.Z + xf.sz * e[2]],
     box: [[xf.box[0] - OUT_M, xf.y - 1, xf.box[1] - OUT_M], [xf.box[2] + OUT_M, xf.y + top + 1, xf.box[3] + OUT_M]] }; }
 function extEnv(time, tod) { const k = tod || S.tod, T = TOD[k]; return Object.assign({}, T, { time, groundY: 0, hi: null, expRef: T.exposure, sceneK: 1, hill: .6, city: .55, cloud: S.cloud, key: k, exposure: T.exposure, cut: null }); }
@@ -875,8 +1018,8 @@ function outReady(time, tod) {   // true when the cube holds the outlook of the 
   if (curScene && curScene.interior && curScene.hasWin === false) return false;
   const P0 = outPlace(); if (!P0 || !eng.hdr) return false; tod = tod || S.tod; if (tod !== S.tod) ensurePano(tod);
   const key = [P0.id, UNITS[S.unit].id, S.room, tod, texLevel, S.cloud, skyLevel[tod] || 0].join('|');
-  if (OUT.key !== key) { const size = DEV.phone ? 512 : DEV.tablet ? 768 : DEV.tier === 'high' ? 1280 : 1024; let ok = false;   // cube face in pixels: 13 MB on phones, 28 MB on tablets, 50 MB and 79 MB on desktops
-    try { ok = eng.captureOut(extScene, extEnv(time, tod), P0.eye, P0.box, size); } catch (err) { console.error('outlook: could not be drawn; the painted distance stays', err); }
+  if (OUT.key !== key) { const size = DEV.phone ? 256 : DEV.tablet ? 768 : DEV.tier === 'high' ? 1280 : 1024; let ok = false;   // cube face in pixels: 3 MB on phones, 28 MB on tablets, 50 MB and 79 MB on desktops
+    try { ok = eng.captureOut(ensureExtScene(), extEnv(time, tod), P0.eye, P0.box, size); } catch (err) { console.error('outlook: could not be drawn; the painted distance stays', err); }
     OUT.key = key; OUT.ok = ok; OUT.at = P0; M.dirty = true; }
   return OUT.ok; }
 const OUT_GAIN = { day: 1.18, dusk: 1.1, night: 1.05 };   // seen from a room exposed for its interior, the daylight outside is a little bright
@@ -1036,13 +1179,16 @@ function frame(now) {
     const taa = TAA_ON ? (L.lite ? .2 : .1) : 0; if (moving) M.taaN = ((M.taaN || 0) + 1) % 8;
     const o = moving
       ? (DEV.phone
-          ? { scale: 1, samples: 2, noRefl: !!L.noRefl, noBloom: true, noAO: true, lite: true, keep: true, taa, jitter: taa ? HAL(M.taaN).map(v => v * .7) : null, taaReset: sceneChanged }
+          ? { scale: 1, samples: P.msaa, noRefl: !!L.noRefl, noBloom: true, noAO: true, lite: true, keep: true, taa, jitter: taa ? HAL(M.taaN).map(v => v * .7) : null, taaReset: sceneChanged }
           : { scale: 1, samples: P.msaa, noRefl: false, noBloom: false, noAO: false, lite: false, keep: true, taa: 0, jitter: null, taaReset: sceneChanged })
       : { scale: 1, samples: P.msaa, jitter: M.accN ? HAL(M.accN) : null, accum: M.accN, fadeIn: 0 };
     eng.Q.spots = 24; eng.prepFrame = false;
     const q = (moving || DBG_MODE) ? gpuBegin() : null;
     try { eng.render(curScene, cam, env, o); if (SV) eng.renderStill(cam, SV.tex, SV.svp, SV_AMT); } catch (err) { console.error(err); }
     gpuEnd(q, !eng.prepFrame);
+    if (DEV.phone && S.mode === 'int' && S.room !== 'plan' && curScene && curScene !== extScene && curScene.interior && extScene && !extScene._dropped && (!curScene.hasWin || OUT.ok)) {
+      if ((eng.gpuStats() || {}).totalMB > 142) { eng.dropGeo(extScene); extScene._dropped = true; }
+    }
     if (moving) { M.motionKept = !!eng.accKept; if (eng.prepFrame) M.skip = 3; else { M.drew = true; if (M.tq) governGpu(nowMs); } }
     else { M.accN++; M.drewRest = true; M.motionKept = false; }
     updateHotspots(); M.idleT = 0;
@@ -1068,7 +1214,7 @@ let HOST = null;
 async function boot(host) {
   HOST = host || null;
   const T0 = performance.now();
-  if (ASSETS.web && location.protocol === 'file:') { // the hosted build streams its files, which browsers refuse to do from a local folder
+  if (ASSETS.web && !window.__ELENOR_SINGLE_FILE && location.protocol === 'file:') { // the hosted build streams its files, which browsers refuse to do from a local folder
     notice('This folder is the web version of the tour', 'Browsers only run it from a web address, so opening <b>index.html</b> straight from your computer cannot load the 3D scene.<br><br>' +
       '<b>To view it on this computer:</b> open <b>Nyati_Elenor_3D_Virtual_Tour.html</b>, the single-file offline version.<br>' +
       '<b>To publish it:</b> upload this whole folder to your website or any static host (see README.txt).'); return; }
@@ -1084,6 +1230,7 @@ async function boot(host) {
   await frameTick();
   try {
     eng = new Engine(canvas, HOST && HOST.gl);
+    eng.setMobile(DEV.phone);
     await eng.initShaders(frameTick, (p, m) => { prog(p); if (m) msg(m); });
     eng.impS = impTable();
   }
@@ -1094,8 +1241,9 @@ async function boot(host) {
   canvas.addEventListener('webglcontextlost', ev => { ev.preventDefault(); console.warn('WebGL context lost: reloading with lighter materials'); const q = new URLSearchParams(location.search);
     if (q.get('tex') !== '512') { q.set('tex', '512'); location.search = q.toString(); } }, false);
   msg('Preparing your tour…');
-  // critical path, in parallel: atlas sources, smallest material tier, low-res sky for the opening time of day
+  // critical path, in parallel: atlas sources, exterior zone context, smallest material tier, low-res sky for the opening time of day
   const tAtlas = makeAtlas().then(c => eng.setAtlas(c));
+  const tCtx = typeof ensureExtContext === 'function' ? ensureExtContext() : Promise.resolve();
   const noTex = q0.get('tex') === 'off';
   // the exterior's material and sky programs build in parallel with the downloads below; the first view waits for them (engine.js, "shader variants")
   const glKeys = [...eng.mainKeys(null, !noTex), eng.skyKey(!noTex)]; eng.ready(glKeys);
@@ -1105,6 +1253,7 @@ async function boot(host) {
   msg('Composing Towers A & B…');
   if (q0.get('q') === 'low') { eng.Q.ssao = false; eng.Q.refl = false; eng.Q.bloom = false; }
   if (TOUR_LITE) { eng.Q.cloudHQ = false; eng.Q.prepass = false; eng.Q.spots = 12; }
+  await tCtx;
   const t0 = performance.now();
   const b = buildExterior();
   extScene = eng.makeScene(b, { id: 'ext', interior: false, shadowMin: [-150, -2, -110], shadowMax: [80, 131, 84] });
@@ -1133,6 +1282,7 @@ async function boot(host) {
   S.ready = true; uiNotify(); prog(1); setTimeout(() => $('#loader').classList.add('done'), 120);
   console.log('first view in', Math.round(performance.now() - T0), 'ms (materials ' + (texLevel || 'procedural') + ')');
   window.__tour = { S, goView, goRoom, eng, cam, orbit, look, porb, fitOrbit, DEV, M, setTier, bench, QUAL, setQuality, changeTier, getFlight: () => flight,
+    evictInt, prefetchUnit, prefetchRoom, ensureExtScene,
     gpuStats: () => eng && eng.gpuStats ? eng.gpuStats() : null,
     gpuInventory: () => eng && eng.gpuInventory ? eng.gpuInventory() : [],
     runDebugTest: () => runDebugTest(),
@@ -1173,7 +1323,8 @@ async function runDebugTest(onStatus) {
       st.run();
       M.dirty = true; if (HOST && HOST.wake) HOST.wake();
       for (let w = 0; w < 240; w++) {
-        const ok = eng.ready(eng.mainKeys(curScene, eng.texOn)) && eng.ready([eng.skyKey(eng.texOn)]) && !M.dirty && eng.lastDrawn > 0 && M.accN >= 2;
+        const scOk = st.label.startsWith('u45:') ? (curScene && (curScene.id === st.label || (st.label === 'u45:plan' && curScene === extScene))) : (curScene && curScene.id === 'ext');
+        const ok = scOk && eng.ready(eng.mainKeys(curScene, eng.texOn)) && eng.ready([eng.skyKey(eng.texOn)]) && !M.dirty && eng.lastDrawn > 0 && M.accN >= 2;
         if (ok) break;
         await new Promise(r => setTimeout(r, 100));
       }

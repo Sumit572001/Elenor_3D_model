@@ -19,7 +19,9 @@ export default function ResBar() {
           {f && f.units.map(u => (
             <button key={u.id} className={'rb-u ' + st(u) + (u.id === R.unit ? ' on' : '')} data-u={u.missing ? '' : u.id} disabled={u.missing} title={T.statusTxt(u)}
               onClick={u.missing ? undefined : () => T.resUnit(u.id)}
-              onPointerEnter={u.missing ? undefined : () => T.resHover('hoverU', u.pos)} onPointerLeave={u.missing ? undefined : () => T.resHover('hoverU', null)}>
+              onPointerEnter={u.missing ? undefined : () => { T.resHover('hoverU', u.pos); if (u.plan && u.plan.tour && T.prefetchUnit) T.prefetchUnit(u.plan.tour); }}
+              onPointerDown={u.missing ? undefined : () => { if (u.plan && u.plan.tour && T.prefetchUnit) T.prefetchUnit(u.plan.tour); }}
+              onPointerLeave={u.missing ? undefined : () => T.resHover('hoverU', null)}>
               <b>{u.pos}</b>{T.cfgShort(u.cfg)}
             </button>
           ))}

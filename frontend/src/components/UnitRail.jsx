@@ -12,7 +12,10 @@ export default function UnitRail() {
       <h3>Residences <button id="railToggle" onClick={() => setExpanded(e => !e)}>All types ▾</button></h3>
       <div id="unitList">
         {T.UNITS.map((u, i) => (
-          <button key={u.id} className={'unit' + (i === S.unit ? ' on' : '')} onClick={() => { T.pickType(i); setExpanded(false); }}>
+          <button key={u.id} className={'unit' + (i === S.unit ? ' on' : '')}
+            onPointerEnter={() => T.prefetchUnit && T.prefetchUnit(i)}
+            onPointerDown={() => T.prefetchUnit && T.prefetchUnit(i)}
+            onClick={() => { T.pickType(i); setExpanded(false); }}>
             <span className="un">{u.name}</span><span className="ua">{u.area}</span>
           </button>
         ))}

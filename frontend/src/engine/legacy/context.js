@@ -5,9 +5,9 @@
    Roads and footprints: © OpenStreetMap contributors (ODbL). Building heights are known only for 99 Avenue (9 commercial floors); the others are
    estimates by building type and are drawn as plain massing.
    ===================================================================== */
-const REAL_CTX = typeof CTX !== 'undefined';
+let REAL_CTX = false;
 const CTX_R = 345;                                   // radius (m) inside which tree positions were measured; buildings and roads go further out
-function ctxElev(x, z) { const E = CTX.elev, R = E.R, N = E.N, g = E.g, fx = clamp((x + R) / (2 * R) * N, 0, N - 1e-4), fz = clamp((z + R) / (2 * R) * N, 0, N - 1e-4);
+function ctxElev(x, z) { if (!CTX || !CTX.elev) return 0; const E = CTX.elev, R = E.R, N = E.N, g = E.g, fx = clamp((x + R) / (2 * R) * N, 0, N - 1e-4), fz = clamp((z + R) / (2 * R) * N, 0, N - 1e-4);
   const i = Math.floor(fx), j = Math.floor(fz), a = fx - i, c = fz - j; return (g[i][j] * (1 - a) + g[i + 1][j] * a) * (1 - c) + (g[i][j + 1] * (1 - a) + g[i + 1][j + 1] * a) * c; }
 /* ground level: the plot, its roads and the immediate neighbours stand on a level platform (±0 = the tour's ground floor); real relief takes over beyond */
 function ctxTerr(x, z) { const d = Math.max(Math.abs(x) / 1.2, Math.abs(z - 8)), k = smooth(125, 270, d); if (k <= 0) return 0;
@@ -15,7 +15,7 @@ function ctxTerr(x, z) { const d = Math.max(Math.abs(x) / 1.2, Math.abs(z - 8)),
 
 /* how high the camera must stay at (x, z) to clear what stands there: neighbouring buildings (roof + 3 m) and tree crowns, on an 8 m grid, eased between cells */
 let CTX_ROOF = null;
-function ctxRoof(x, z) { const S = 8, R0 = 648, N = 2 * R0 / S;
+function ctxRoof(x, z) { if (!CTX || !CTX.bld) return 0; const S = 8, R0 = 648, N = 2 * R0 / S;
   if (!CTX_ROOF) { const G = new Float32Array(N * N), put = (x0, x1, z0, z1, h) => { for (let i = Math.max(0, Math.floor((x0 + R0) / S)); i <= Math.min(N - 1, Math.floor((x1 + R0) / S)); i++) for (let j = Math.max(0, Math.floor((z0 + R0) / S)); j <= Math.min(N - 1, Math.floor((z1 + R0) / S)); j++) G[i * N + j] = Math.max(G[i * N + j], h); };
     for (const B of CTX.bld) { let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (const q of B.p) { x0 = Math.min(x0, q[0]); x1 = Math.max(x1, q[0]); z0 = Math.min(z0, q[1]); z1 = Math.max(z1, q[1]); } put(x0 - 7, x1 + 7, z0 - 7, z1 + 7, B.h + 3.5); }
     for (const t of CTX.trees) put(t[0] - t[2] - 2, t[0] + t[2] + 2, t[1] - t[2] - 2, t[1] + t[2] + 2, t[2] * 2.25 + 5);
