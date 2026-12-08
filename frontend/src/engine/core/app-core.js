@@ -169,6 +169,27 @@ function fitBitmap(b, N) { // a decoded layer at exactly N×N (when the browser 
   const x = c.getContext('2d'); x.imageSmoothingEnabled = true; x.imageSmoothingQuality = 'high'; x.drawImage(b, 0, 0, N, N); if (b.close) b.close(); return c; }
 async function loadTier(t, onP, cap) { // one resolution tier of the 16 material layers (albedo + height); swaps in atomically when complete
   const order = ASSETS.texOrder, N = Math.min(t.size, cap || t.size); let set; memGuard.note(N);   // the size being loaded counts too: memory peaks while both sets exist   // cap: decode a larger tier down to what this device should hold
+  const useKtx2 = N === t.size && !!(t.ktx2Pack || t.ktx2Base);
+  if (useKtx2) {
+    try {
+      const { fmtRGBA } = await eng.initBasis();
+      set = eng.beginCompressedTexSet(8, N, Math.max(0, order.length - 16), fmtRGBA.glFmt);
+      const packBuf = t.ktx2Pack ? await fetchBuf(t.ktx2Pack) : null;
+      for (let i = 0; i < order.length; i++) {
+        const name = order[i];
+        const ab = packBuf ? new Uint8Array(packBuf, t.ktx2Index[name][0], t.ktx2Index[name][1]) : await fetchBuf(t.ktx2Base + name + '.ktx2');
+        const { mips } = await eng.transcodeKtx2(ab, false);
+        await calmTick(); eng.uploadCompressedLayerTo(set, i < 16 ? i >> 3 : 1, i < 16 ? i & 7 : i - 8, mips);
+        if (onP) onP((i + 1) / order.length); await frameTick();
+      }
+      await calmTick(); eng.commitTexSet(set, ASSETS.gainA, ASSETS.gainB); texLevel = N; memGuard.done(N);
+      const err = eng.gl.getError(); if (err) console.warn('GL error after KTX2 tier', t.size, err);
+      return true;
+    } catch (err) {
+      console.warn('KTX2 tier ' + t.size + ' fallback to WebP:', err);
+      if (set) { eng.dropTexSet(set); set = null; }
+    }
+  }
   const bo = N < t.size ? Object.assign({ resizeWidth: N, resizeHeight: N, resizeQuality: 'high' }, BMO) : BMO;
   try {
     set = eng.beginTexSet(8, N, Math.max(0, order.length - 16));   // layers past the 16 materials (tree impostors) extend the second array
@@ -187,10 +208,19 @@ async function loadTier(t, onP, cap) { // one resolution tier of the 16 material
   } catch (err) { console.warn('material tier ' + t.size + ' unavailable', err); if (set) eng.dropTexSet(set); return false; } }
 const skyLevel = {}, skyBusy = {}, skyFail = {};
 async function loadSky(tod, lv) { const s = (ASSETS.sky || {})[tod], F = skyFail[tod + lv] || (skyFail[tod + lv] = { n: 0, at: 0 });
-  if (!s || !s[lv] || F.n >= 3 || performance.now() < F.at) return false;   // three attempts, 5 s apart; after that the procedural sky stays
-  try { const b = await fetchBitmap(s[lv]); if (lv !== '2k' || skyLevel[tod]) await calmTick(); eng.setPano(tod, b); if (b.close) b.close(); skyLevel[tod] = lv; return true; }
+  if (!s || (!s[lv] && !s[lv + '_ktx2']) || F.n >= 3 || performance.now() < F.at) return false;   // three attempts, 5 s apart; after that the procedural sky stays
+  try {
+    if (s[lv + '_ktx2']) {
+      try {
+        const ab = await fetchBuf(s[lv + '_ktx2']);
+        const k = await eng.transcodeKtx2(ab, true);
+        if (lv !== '2k' || skyLevel[tod]) await calmTick();
+        eng.setCompressedPano(tod, k.w, k.h, k.mips, k.glFmt); skyLevel[tod] = lv; return true;
+      } catch (e) { if (!s[lv]) throw e; console.warn('sky ktx2 fallback', tod, lv, e); }
+    }
+    const b = await fetchBitmap(s[lv]); if (lv !== '2k' || skyLevel[tod]) await calmTick(); eng.setPano(tod, b); if (b.close) b.close(); skyLevel[tod] = lv; return true; }
   catch (e) { F.n++; F.at = performance.now() + 5000; console.warn('sky', tod, lv, 'attempt', F.n, 'of 3', e); return false; } }
-const skyLv = k => { const s = (ASSETS.sky || {})[k] || {}, L = ['2k', '4k', '8k']; for (let i = L.indexOf(DEV.sky); i > 0; i--) if (s[L[i]]) return L[i]; return '2k'; };   // the device's sky size, or the largest this build carries
+const skyLv = k => { const s = (ASSETS.sky || {})[k] || {}, L = ['2k', '4k', '8k'], cap = DEV.phone ? '2k' : (DEV.tablet || DEV.tier !== 'high') ? '4k' : DEV.sky; for (let i = L.indexOf(cap); i > 0; i--) if (s[L[i]] || s[L[i] + '_ktx2']) return L[i]; return '2k'; };   // the device's sky size, or the largest this build carries
 function ensurePano(k) { // switching time of day: low-res sky at once, full resolution right after
   if (skyLevel[k] || skyBusy[k] || !eng) return; const F = skyFail[k + '2k']; if (F && (F.n >= 3 || performance.now() < F.at)) return; skyBusy[k] = true;
   loadSky(k, '2k').then(() => k === 'studio' || skyLv(k) === '2k' || loadSky(k, skyLv(k))).finally(() => { skyBusy[k] = false; }); }

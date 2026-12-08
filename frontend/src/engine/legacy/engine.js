@@ -1733,12 +1733,41 @@ class Engine {
         case gl.RG16F: case gl.R32F: case gl.DEPTH_COMPONENT24: case gl.DEPTH_COMPONENT32F: case gl.DEPTH24_STENCIL8: return 4;
         case gl.RGBA16F: case gl.RG32F: case gl.DEPTH32F_STENCIL8: return 8;
         case gl.RGBA32F: return 16;
+        case 0x8E8C: case 0x8E8D: // BC7 RGBA / SRGB_ALPHA
+        case 0x93B0: case 0x93D0: // ASTC 4x4 RGBA / SRGB8_ALPHA8
+        case 0x9278: case 0x9279: // ETC2 RGBA8 / SRGB8_ALPHA8
+        case 0x83F2: case 0x83F3: case 0x8C4E: case 0x8C4F: // BC2 / BC3 RGBA / SRGB_ALPHA
+        case 0x8DBB: case 0x8DBC: // RGTC2 BC5
+          return 1;
+        case 0x83F0: case 0x83F1: case 0x8C4C: case 0x8C4D: // BC1 RGB/RGBA/SRGB
+        case 0x9274: case 0x9275: // ETC2 RGB8 / SRGB8
+        case 0x8D64: // ETC1 RGB8
+        case 0x8DB9: case 0x8DBA: // RGTC1 BC4
+          return 0.5;
         default: return 4;
       }
     };
+    const is4x4Compressed = ifmt => bpp(ifmt) <= 1 && ifmt !== gl.R8 && ifmt !== gl.R8I && ifmt !== gl.R8UI;
     const fmtName = ifmt => {
-      const m = { [gl.RGBA8]: 'RGBA8', [gl.SRGB8_ALPHA8]: 'SRGB8_ALPHA8', [gl.RGBA16F]: 'RGBA16F', [gl.RGBA32F]: 'RGBA32F', [gl.R8]: 'R8', [gl.RG8]: 'RG8', [gl.RGB8]: 'RGB8', [gl.DEPTH_COMPONENT24]: 'DEPTH24', [gl.DEPTH_COMPONENT32F]: 'DEPTH32F', [gl.DEPTH24_STENCIL8]: 'D24S8', [gl.RGBA]: 'RGBA', [gl.RGB]: 'RGB' };
+      const m = {
+        [gl.RGBA8]: 'RGBA8', [gl.SRGB8_ALPHA8]: 'SRGB8_ALPHA8', [gl.RGBA16F]: 'RGBA16F', [gl.RGBA32F]: 'RGBA32F', [gl.R8]: 'R8', [gl.RG8]: 'RG8', [gl.RGB8]: 'RGB8', [gl.DEPTH_COMPONENT24]: 'DEPTH24', [gl.DEPTH_COMPONENT32F]: 'DEPTH32F', [gl.DEPTH24_STENCIL8]: 'D24S8', [gl.RGBA]: 'RGBA', [gl.RGB]: 'RGB',
+        0x8E8C: 'BC7_RGBA', 0x8E8D: 'BC7_SRGB_A',
+        0x93B0: 'ASTC4x4_RGBA', 0x93D0: 'ASTC4x4_SRGB',
+        0x9278: 'ETC2_RGBA8', 0x9279: 'ETC2_SRGB8_A8',
+        0x9274: 'ETC2_RGB8', 0x9275: 'ETC2_SRGB8',
+        0x83F0: 'BC1_RGB', 0x83F1: 'BC1_RGBA', 0x8C4C: 'BC1_SRGB', 0x8C4D: 'BC1_SRGB_A',
+        0x83F3: 'BC3_RGBA', 0x8C4F: 'BC3_SRGB_A', 0x8D64: 'ETC1_RGB8',
+      };
       return m[ifmt] || ('0x' + (ifmt >>> 0).toString(16));
+    };
+    const texStorageBytes = (w, h, levels, d, faces, ifmt) => {
+      const b = bpp(ifmt), cmp = is4x4Compressed(ifmt), blkBytes = b * 16;
+      let sum = 0, cw = w, ch = h;
+      for (let i = 0; i < levels; i++) {
+        sum += cmp ? (Math.ceil(cw / 4) * Math.ceil(ch / 4) * blkBytes) : (cw * ch * b);
+        cw = Math.max(1, cw >> 1); ch = Math.max(1, ch >> 1);
+      }
+      return Math.round(sum * d * faces);
     };
     const mipMul = (w, h, levels) => {
       if (levels <= 1) return 1;
@@ -1787,7 +1816,7 @@ class Engine {
       const t = T.curTex.get(baseTarget(target)), rec = t && T.texMap.get(t);
       if (rec) {
         rec.target = baseTarget(target); rec.w = w; rec.h = h; rec.d = 1; rec.levels = levels; rec.ifmt = ifmt; rec.fmt = fmtName(ifmt);
-        setTexBytes(rec, Math.round(w * h * faceMul(target) * mipMul(w, h, levels) * bpp(ifmt)));
+        setTexBytes(rec, texStorageBytes(w, h, levels, 1, faceMul(target), ifmt));
       }
     };
     gl.texStorage3D = (target, levels, ifmt, w, h, d) => {
@@ -1795,7 +1824,7 @@ class Engine {
       const t = T.curTex.get(target), rec = t && T.texMap.get(t);
       if (rec) {
         rec.target = target; rec.w = w; rec.h = h; rec.d = d; rec.levels = levels; rec.ifmt = ifmt; rec.fmt = fmtName(ifmt);
-        setTexBytes(rec, Math.round(w * h * d * mipMul(w, h, levels) * bpp(ifmt)));
+        setTexBytes(rec, texStorageBytes(w, h, levels, d, 1, ifmt));
       }
     };
     gl.texImage2D = (...a) => {
@@ -2533,9 +2562,15 @@ class Engine {
     const err = gl.getError(); if (err) { gl.deleteTexture(set.tA); gl.deleteTexture(set.tB); throw new Error('texture allocation failed at ' + size + ' (' + err + ')'); }
     if (!this.pMerge) { this.pMerge = this.prog(VS_FS, FS_MERGE); this.mergeFB = gl.createFramebuffer(); }
     return set; }
+  beginCompressedTexSet(n, size, extraB = 0, glFmt) {
+    const gl = this.gl; const lv = Math.floor(Math.log2(size)) + 1; gl.getError();
+    const mk = (k, tag) => { const t = this._tagTex(gl.createTexture(), tag); gl.bindTexture(gl.TEXTURE_2D_ARRAY, t); gl.texStorage3D(gl.TEXTURE_2D_ARRAY, lv, glFmt, size, size, k); return t; };
+    const set = { tA: mk(n, `matArrayA:${size}`), tB: mk(n + extraB, `matArrayB:${size}`), size, compressed: true, glFmt, levels: lv }; gl.bindTexture(gl.TEXTURE_2D_ARRAY, null);
+    const err = gl.getError(); if (err) { gl.deleteTexture(set.tA); gl.deleteTexture(set.tB); throw new Error('compressed texture allocation failed at ' + size + ' (' + err + ')'); }
+    return set; }
   commitTexSet(set, gA, gB) { this.gen = (this.gen || 0) + 1; // mips + filtering, then swap in and free the previous set
     const gl = this.gl; const an = gl.getExtension('EXT_texture_filter_anisotropic'); const mx = an ? Math.min(this.aniso || 16, gl.getParameter(an.MAX_TEXTURE_MAX_ANISOTROPY_EXT)) : 1;
-    for (const t of [set.tA, set.tB]) { gl.bindTexture(gl.TEXTURE_2D_ARRAY, t); gl.generateMipmap(gl.TEXTURE_2D_ARRAY);
+    for (const t of [set.tA, set.tB]) { gl.bindTexture(gl.TEXTURE_2D_ARRAY, t); if (!set.compressed) gl.generateMipmap(gl.TEXTURE_2D_ARRAY);
       gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
       gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_S, gl.REPEAT); gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_T, gl.REPEAT);
       if (an) gl.texParameterf(gl.TEXTURE_2D_ARRAY, an.TEXTURE_MAX_ANISOTROPY_EXT, mx); }
@@ -2546,6 +2581,17 @@ class Engine {
   dropTexSet(set) { const gl = this.gl; gl.deleteTexture(set.tA); gl.deleteTexture(set.tB); }
   initTex4K(n, size) { this._set = this.beginTexSet(n, size); }
   uploadLayer(which, layer, albedo, height) { this.uploadLayerTo(this._set, which, layer, albedo, height); }
+  uploadCompressedLayerTo(set, which, layer, mips) {
+    const gl = this.gl, t = which ? set.tB : set.tA, rawFallback = set.glFmt === gl.SRGB8_ALPHA8;
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D_ARRAY, t);
+    const lv = Math.min(set.levels || mips.length, mips.length);
+    for (let i = 0; i < lv; i++) {
+      const m = mips[i];
+      if (rawFallback) gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, i, 0, 0, layer, m.w, m.h, 1, gl.RGBA, gl.UNSIGNED_BYTE, m.data);
+      else gl.compressedTexSubImage3D(gl.TEXTURE_2D_ARRAY, i, 0, 0, layer, m.w, m.h, 1, set.glFmt, m.data);
+    }
+    gl.bindTexture(gl.TEXTURE_2D_ARRAY, null); }
   uploadLayerTo(set, which, layer, albedo, height) {
     const gl = this.gl, t = which ? set.tB : set.tA, N = set.size;
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
@@ -2560,7 +2606,7 @@ class Engine {
     gl.useProgram(this.pMerge.p); gl.uniform1i(this.pMerge.u.uSrc, 0); gl.bindVertexArray(this.emptyVAO); gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.colorMask(true, true, true, true); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.enable(gl.DEPTH_TEST); gl.deleteTexture(ht); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4); }
   finishTex(gA, gB) { this.commitTexSet(this._set, gA, gB); this._set = null; }
-  setPano(key, img) { if (!this._envKey || key === this._envKey) this.gen = (this.gen || 0) + 1;   // only the sky on screen restarts the still // 8K sky panorama (display-referred sRGB)
+  setPano(key, img) { if (!this._envKey || key === this._envKey) { this.gen = (this.gen || 0) + 1; this._prepKey = null; }   // only the sky on screen restarts the still // 8K sky panorama (display-referred sRGB)
     const gl = this.gl; let src = img; const mx = gl.getParameter(gl.MAX_TEXTURE_SIZE);
     if (img.width > mx) { const c = document.createElement('canvas'); c.width = mx; c.height = Math.round(img.height * mx / img.width); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); src = c; }
     if (this.mobile) for (const k in this.pano) if (k !== key && this.pano[k]) { gl.deleteTexture(this.pano[k]); delete this.pano[k]; }
@@ -2571,6 +2617,75 @@ class Engine {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     const an = gl.getExtension('EXT_texture_filter_anisotropic'); if (an) gl.texParameterf(gl.TEXTURE_2D, an.TEXTURE_MAX_ANISOTROPY_EXT, 8);
+    this.pano[key] = t; }
+  async initBasis() {
+    if (this._basisP) return this._basisP;
+    this._basisP = (async () => {
+      const gl = this.gl;
+      const bptc = gl.getExtension('EXT_texture_compression_bptc');
+      const astc = gl.getExtension('WEBGL_compressed_texture_astc');
+      const etc = gl.getExtension('WEBGL_compressed_texture_etc');
+      const s3tc = gl.getExtension('WEBGL_compressed_texture_s3tc_srgb');
+      const [js, wasm] = await Promise.all([
+        fetch('basis/basis_transcoder.js').then(r => { if (!r.ok) throw new Error('basis js ' + r.status); return r.text(); }),
+        fetch('basis/basis_transcoder.wasm').then(r => { if (!r.ok) throw new Error('basis wasm ' + r.status); return r.arrayBuffer(); }),
+      ]);
+      const factory = (new Function(js + '\nreturn typeof BASIS==="function"?BASIS:self.BASIS;'))();
+      const mod = await factory({ wasmBinary: new Uint8Array(wasm) });
+      mod.initializeBasis();
+      // Preferred 1 byte/px GPU formats (BC7 desktop, ASTC 4x4 mobile/Apple, ETC2 fallback, BC3 fallback, RGBA32 last resort)
+      const fmtRGBA = bptc ? { glFmt: bptc.COMPRESSED_SRGB_ALPHA_BPTC_UNORM_EXT, tf: 7, name: 'BC7' }
+        : astc ? { glFmt: astc.COMPRESSED_SRGB8_ALPHA8_ASTC_4x4_KHR, tf: 10, name: 'ASTC4x4' }
+        : etc ? { glFmt: etc.COMPRESSED_SRGB8_ALPHA8_ETC2_EAC, tf: 1, name: 'ETC2_RGBA' }
+        : s3tc ? { glFmt: s3tc.COMPRESSED_SRGB_ALPHA_S3TC_DXT5_EXT, tf: 3, name: 'BC3' }
+        : { glFmt: gl.SRGB8_ALPHA8, tf: 13, name: 'RGBA32' };
+      const fmtRGB = bptc ? { glFmt: bptc.COMPRESSED_SRGB_ALPHA_BPTC_UNORM_EXT, tf: 6, name: 'BC7_RGB' }
+        : astc ? { glFmt: astc.COMPRESSED_SRGB8_ALPHA8_ASTC_4x4_KHR, tf: 10, name: 'ASTC4x4' }
+        : etc ? { glFmt: etc.COMPRESSED_SRGB8_ETC2, tf: 0, name: 'ETC2_RGB' }
+        : s3tc ? { glFmt: s3tc.COMPRESSED_SRGB_S3TC_DXT1_EXT, tf: 2, name: 'BC1' }
+        : { glFmt: gl.SRGB8_ALPHA8, tf: 13, name: 'RGBA32' };
+      return { mod, fmtRGBA, fmtRGB };
+    })();
+    return this._basisP;
+  }
+  async transcodeKtx2(buf, opaque = false) {
+    const { mod, fmtRGBA, fmtRGB } = await this.initBasis();
+    const f = new mod.KTX2File(buf instanceof Uint8Array ? buf : new Uint8Array(buf));
+    try {
+      if (!f.isValid()) throw new Error('Invalid KTX2 file');
+      const w = f.getWidth(), h = f.getHeight(), levels = f.getLevels(), hasAlpha = f.getHasAlpha();
+      const sel = opaque && !hasAlpha ? fmtRGB : fmtRGBA;
+      if (!f.startTranscoding()) throw new Error('KTX2 startTranscoding failed');
+      const mips = [];
+      for (let mip = 0; mip < levels; mip++) {
+        const info = f.getImageLevelInfo(mip, 0, 0);
+        const sz = f.getImageTranscodedSizeInBytes(mip, 0, 0, sel.tf);
+        const data = new Uint8Array(sz);
+        if (!f.transcodeImage(data, mip, 0, 0, sel.tf, 0, -1, -1)) throw new Error('KTX2 transcodeImage failed mip ' + mip);
+        mips.push({ w: info.origWidth || Math.max(1, w >> mip), h: info.origHeight || Math.max(1, h >> mip), data });
+      }
+      return { w, h, glFmt: sel.glFmt, fmtName: sel.name, mips };
+    } finally {
+      f.close(); f.delete();
+    }
+  }
+  setCompressedPano(key, w, h, mips, glFmt) {
+    if (!this._envKey || key === this._envKey) { this.gen = (this.gen || 0) + 1; this._prepKey = null; }
+    const gl = this.gl, rawFallback = glFmt === gl.SRGB8_ALPHA8;
+    if (this.mobile) for (const k in this.pano) if (k !== key && this.pano[k]) { gl.deleteTexture(this.pano[k]); delete this.pano[k]; }
+    if (this.pano[key]) gl.deleteTexture(this.pano[key]);
+    const t = this._tagTex(gl.createTexture(), `skyPano:${key}`); gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+    gl.texStorage2D(gl.TEXTURE_2D, mips.length, glFmt, w, h);
+    for (let i = 0; i < mips.length; i++) {
+      const m = mips[i];
+      if (rawFallback) gl.texSubImage2D(gl.TEXTURE_2D, i, 0, 0, m.w, m.h, gl.RGBA, gl.UNSIGNED_BYTE, m.data);
+      else gl.compressedTexSubImage2D(gl.TEXTURE_2D, i, 0, 0, m.w, m.h, glFmt, m.data);
+    }
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    const an = gl.getExtension('EXT_texture_filter_anisotropic'); if (an) gl.texParameterf(gl.TEXTURE_2D, an.TEXTURE_MAX_ANISOTROPY_EXT, 8);
+    gl.bindTexture(gl.TEXTURE_2D, null);
     this.pano[key] = t; }
   setSky(key, img) { const gl = this.gl;
     if (this.mobile) for (const k in this.skyTex) if (k !== key && this.skyTex[k]) { gl.deleteTexture(this.skyTex[k]); delete this.skyTex[k]; }

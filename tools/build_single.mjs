@@ -17,6 +17,8 @@ const MIME = {
   '.jpeg': 'image/jpeg',
   '.png': 'image/png',
   '.bin': 'application/octet-stream',
+  '.wasm': 'application/wasm',
+  '.ktx2': 'image/ktx2',
   '.json': 'application/json',
   '.svg': 'image/svg+xml',
 };
@@ -84,7 +86,7 @@ function buildBootstrapper(entryRel, chunkOrder, allPaths) {
     if (/^(blob:|data:|https?:)/i.test(u)) return '';
     try { u = decodeURIComponent(new URL(u, location.href).pathname); } catch (_) {}
     u = u.replace(/^\\/+/, '');
-    var m = u.match(/(?:^|\\/)(assets\\/v11\\/.+|poster_[^/]+\\.webp|icon-\\d+\\.png|config\\.js|app\\/.+)$/);
+    var m = u.match(/(?:^|\\/)(assets\\/v11\\/.+|basis\\/.+|poster_[^/]+\\.webp|icon-\\d+\\.png|config\\.js|app\\/.+)$/);
     return m ? m[1] : u;
   }
 
@@ -412,7 +414,7 @@ cssText = cssText.replace(/url\((['"]?)\/([^)'"]+)\1\)/g, (m, _q, rel) => {
   return `url("data:${mimeOf(rel)};base64,${b64}")`;
 });
 
-const isStage1 = r => r === 'assets/v11/tex512.bin' || r === 'assets/v11/sky/dusk_2k.webp' || r.startsWith('assets/v11/core/');
+const isStage1 = r => r.startsWith('basis/') || r === 'assets/v11/tex512.ktx2.bin' || r === 'assets/v11/tex512.bin' || r === 'assets/v11/sky/dusk_2k.ktx2' || r === 'assets/v11/sky/dusk_2k.webp' || r.startsWith('assets/v11/core/');
 const isStage0Img = r => /^poster_[^/]+\.webp$/.test(r) || /^icon-\d+\.png$/.test(r);
 
 const stage0Files = [...jsFiles, ...all.filter(f => isStage0Img(f.rel))].map(toEntry);
@@ -420,10 +422,10 @@ const stage1Files = all.filter(f => isStage1(f.rel)).map(toEntry);
 
 const stage2Priority = r => {
   if (r.startsWith('assets/v11/sky/')) return 1;
-  if (r.startsWith('assets/v11/tex/1k/')) return 2;
+  if (r.startsWith('assets/v11/tex/1k')) return 2;
   if (r.startsWith('assets/v11/img/')) return 3;
   if (r.startsWith('assets/v11/gi/')) return 4;
-  if (r.startsWith('assets/v11/tex/2k/')) return 5;
+  if (r.startsWith('assets/v11/tex/2k')) return 5;
   if (r.startsWith('assets/v11/tex/4k/')) return 6;
   return 7; // shots/
 };
