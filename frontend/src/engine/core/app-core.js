@@ -1100,7 +1100,7 @@ function bench(o, n = 3, spots = 24) { // test hook: GPU-synchronised cost of on
   const gl = eng.gl, px = new Uint8Array(4), env = makeEnv(M.restT), sync = () => gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
   eng.Q.spots = spots; eng.render(curScene, cam, env, o); sync(); const t = [];
   for (let i = 0; i < n; i++) { const a = performance.now(); eng.render(curScene, cam, env, o); sync(); t.push(performance.now() - a); }
-  eng.Q.spots = 24; t.sort((a, b) => a - b); return Math.round(t[n >> 1]); }
+  eng.Q.spots = TOUR_LITE ? 12 : 24; t.sort((a, b) => a - b); return Math.round(t[n >> 1]); }
 let last = performance.now(), glChipT = 0, glWait = false;
 /* A view is only ever drawn with its real material programs. While they are still being built (a residence reached within its first
    minute on a Windows PC, where Direct3D compiles slowly, or materials that arrived late) the fader covers the view with a note, and
@@ -1212,7 +1212,7 @@ function frame(now) {
           ? { scale: 1, samples: P.msaa, noRefl: !!L.noRefl, noBloom: true, noAO: true, lite: true, keep: true, taa, jitter: taa ? HAL(M.taaN).map(v => v * .7) : null, taaReset: sceneChanged }
           : { scale: 1, samples: P.msaa, noRefl: false, noBloom: false, noAO: false, lite: false, keep: true, taa: 0, jitter: null, taaReset: sceneChanged })
       : { scale: 1, samples: P.msaa, jitter: M.accN ? HAL(M.accN) : null, accum: M.accN, fadeIn: 0 };
-    eng.Q.spots = 24; eng.prepFrame = false;
+    eng.Q.spots = TOUR_LITE ? 12 : 24; eng.prepFrame = false;
     const q = (moving || DBG_MODE) ? gpuBegin() : null;
     try { eng.render(curScene, cam, env, o); if (SV) eng.renderStill(cam, SV.tex, SV.svp, SV_AMT); } catch (err) { console.error(err); }
     gpuEnd(q, !eng.prepFrame);
@@ -1258,27 +1258,28 @@ async function boot(host) {
   const msg = t => { $('#loadMsg').textContent = t; };
   msg('Preparing 3D engine…');
   await frameTick();
+  const q0 = new URLSearchParams(location.search);
+  if (q0.get('tod') && TOD[q0.get('tod')]) S.tod = q0.get('tod');
+  const noTex = q0.get('tex') === 'off';
+  let tAtlas, tCtx, tTex, tSky;
   try {
     eng = new Engine(canvas, HOST && HOST.gl);
     eng.setMobile(DEV.phone);
-    await eng.initShaders(frameTick, (p, m) => { prog(p); if (m) msg(m); });
+    qualityStart(); try { M.tq = eng.gl.getExtension('EXT_disjoint_timer_query_webgl2'); } catch (e) {}
     eng.impS = impTable();
+    // Overlap network/VFS fetches, Basis WASM init, atlas drawing, and ext-context chunk loading with initShaders
+    tAtlas = makeAtlas().then(c => eng.setAtlas(c));
+    tCtx = typeof ensureExtContext === 'function' ? ensureExtContext() : Promise.resolve();
+    tTex = noTex ? Promise.resolve(false) : loadTier(ASSETS.tiers[0], p => prog(.10 + .5 * p));
+    tSky = loadSky(S.tod, '2k');
+    await eng.initShaders(frameTick, (p, m) => { prog(p); if (m) msg(m); });
   }
   catch (err) { console.error('3D engine initialization failed:', err); $('#loader').classList.add('done'); NOGL.show = true; uiNotify(); return; }
-  qualityStart(); try { M.tq = eng.gl.getExtension('EXT_disjoint_timer_query_webgl2'); } catch (e) {}
-  const q0 = new URLSearchParams(location.search);
-  if (q0.get('tod') && TOD[q0.get('tod')]) S.tod = q0.get('tod');
   canvas.addEventListener('webglcontextlost', ev => { ev.preventDefault(); console.warn('WebGL context lost: reloading with lighter materials'); const q = new URLSearchParams(location.search);
     if (q.get('tex') !== '512') { q.set('tex', '512'); location.search = q.toString(); } }, false);
   msg('Preparing your tour…');
-  // critical path, in parallel: atlas sources, exterior zone context, smallest material tier, low-res sky for the opening time of day
-  const tAtlas = makeAtlas().then(c => eng.setAtlas(c));
-  const tCtx = typeof ensureExtContext === 'function' ? ensureExtContext() : Promise.resolve();
-  const noTex = q0.get('tex') === 'off';
-  // the exterior's material and sky programs build in parallel with the downloads below; the first view waits for them (engine.js, "shader variants")
+  // the exterior's material and sky programs build in parallel with remaining assets; the first view waits for them (engine.js, "shader variants")
   const glKeys = [...eng.mainKeys(null, !noTex), eng.skyKey(!noTex)]; eng.ready(glKeys);
-  const tTex = noTex ? Promise.resolve(false) : loadTier(ASSETS.tiers[0], p => prog(.10 + .5 * p));
-  const tSky = loadSky(S.tod, '2k');
   await frameTick();
   msg('Composing Towers A & B…');
   if (q0.get('q') === 'low') { eng.Q.ssao = false; eng.Q.refl = false; eng.Q.bloom = false; }
@@ -1322,6 +1323,7 @@ async function boot(host) {
   eng.onUpgrade = () => { M.dirty = true; };
   setTimeout(glSelfCheck, 1200);   // after the first frames: confirm the towers really draw on this GPU (iPhone Safari over Metal)
   for (const k of eng.mainKeys({ interior: true }, !noTex)) eng.variant(k, false);   // the residences' program builds in the background
+  eng.variant(eng.skyKey(!noTex, true), false);   // interior ray-marched city horizon sky builds in the background
   if (!noTex) texQueue = texQueue.then(() => tTex).then(() => enhance(T0));   // after the first tier, even if it arrived after the loader cap
   if (ASSETS.web && 'serviceWorker' in navigator && location.protocol.startsWith('http')) setTimeout(() => navigator.serviceWorker.register('sw.js').catch(err => console.warn('offline cache unavailable:', err)), 4000);
 }

@@ -426,6 +426,7 @@ vec3 skyRefl(vec3 d){ if(uStudio>.5){ if(uPanoOn>.5 && d.y>-.06) return panoLod(
     vec3 ph=invAces(tx)/uExposure; ph=mix(ph,invAces(uSkyZen)/uExposure*.9,smoothstep(0.,-.4,v)); c=mix(ph,c,smoothstep(.95,1.05,v)); }
   if(d.y<.02){ vec3 g=mix(vec3(.045,.06,.04),vec3(.2,.19,.18),uCity*.5)*(0.45+uSkyAmb.g*1.4)+vec3(1.,.74,.48)*uNight*.08*uCity; c=mix(c,g,smoothstep(.02,-.08,d.y)); }
   return c; }
+#ifdef SKY_BG
 vec3 groundCol(vec3 ro, vec3 d, out float dist){
   float t=(uGroundY-ro.y)/min(d.y,-1e-4); vec3 p=ro+d*t; dist=t;
   vec2 q=p.xz;
@@ -458,6 +459,7 @@ vec3 groundCol(vec3 ro, vec3 d, out float dist){
   return mix(avg,c,det);
 }
 
+#ifdef SKY_MARCH
 // ---- city seen from the residences: DDA ray-march over a block heightfield (facades, roofs, canopy, roads) ----
 float cityUse(vec2 cell){ return smoothstep(.38,.62,fbm3(cell*30.*.0045+3.)+(uCity-.5)*.9); }
 vec3 cityView(vec3 ro, vec3 d, out float dist){
@@ -525,6 +527,7 @@ vec3 cityView(vec3 ro, vec3 d, out float dist){
   }
   return groundCol(ro,d,dist);
 }
+#endif
 vec3 skyCol(vec3 ro, vec3 d){
   if(uStudio>.5) return studioBg(d);
   float h=d.y; vec3 c;
@@ -570,6 +573,7 @@ vec3 skyCol(vec3 ro, vec3 d){
   float hh=.008+.022*fbm3(vec2(az*3.1,1.7))*(.55+uHill*.9);
   if(uPanoOn<.5 && h<hh && h>-.02){ float k=smoothstep(hh,hh-.012,h); vec3 hc=mix(uSkyHor*.62,uSkyAmb*.6,.45); c=mix(c,hc,k*.8); }
   if(h<0.){
+#ifdef SKY_MARCH
     float dist; vec3 g=(uMarch>.5 ? cityView(ro,d,dist) : groundCol(ro,d,dist))*uSceneK;
     if(uMarch>.5 && uHill>1.5){ // hill-view residences (disabled: the forest carpet below reads better): forested ridge (as behind the tower) in front of the city
       float rTop=-.035+.075*fbm3(vec2(az*2.3+1.3,3.1))+.02*fbm3(vec2(az*9.,5.));
@@ -578,6 +582,9 @@ vec3 skyCol(vec3 ro, vec3 d){
         vec3 hn=normalize(vec3(-d.x*.45,1.,-d.z*.45)); float hdl=max(dot(hn,uSunDir),0.);
         float rel=fbm3(vec2(az*7.,h*38.)+3.), gul=fbm3(vec2(az*21.,h*9.)+8.);
         g=fo*(uSunCol*(1.-uNight*.85)*hdl*.85*(.45+1.1*rel)+uSkyAmb*1.2*(.7+.5*rel))*(.7+.3*smoothstep(rTop-.05,rTop,h))*(.8+.35*gul)*mix(vec3(1.),vec3(1.08,1.,.82),smoothstep(.55,.8,gul)); dist=D*(.85+.3*rel); } }
+#else
+    float dist; vec3 g=groundCol(ro,d,dist)*uSceneK;
+#endif
     float f=1.-exp(-dist*(uMarch>.5?.00021:.00042)); vec3 fogc=mix(uSkyHor,uSkyMid,.25); if(uPanoOn>.5) fogc=panoLod(normalize(vec3(d.x,.03,d.z)),6.);
     // at night the plains read as dark city haze with sodium glow, never as a blue sea
     float nfg=smoothstep(.8,1.,uNight); fogc=mix(fogc,vec3(dot(fogc,vec3(.3,.5,.2)))*vec3(.5,.5,.56)+vec3(.035,.022,.01),nfg*.85);
@@ -585,6 +592,7 @@ vec3 skyCol(vec3 ro, vec3 d){
   }
   return c;
 }
+#endif
 `;
 
 /* ---- tree impostors ----
@@ -649,6 +657,8 @@ vec3 envExt(vec3 P,vec3 R,float lod){ // reflections of the actual surroundings 
   vec3 s=skyRefl(R); if(uECOn<.5) return s;
   vec3 cr=mix(textureLod(uEC1,R,lod).rgb,textureLod(uEC0,R,lod).rgb,smoothstep(-6.,6.,P.z));
   return mix(cr,s,smoothstep(.1,.42,R.y)); }
+float D_GGX(float NdH,float a){ float a2=a*a; float d=NdH*NdH*(a2-1.)+1.; return a2/(PI*d*d+1e-7); }
+#if INT_PASS
 // ---- baked light probes: a grid of ambient cubes (indirect light path-traced offline), tiles of (x,z) per direction and height in one cube face ----
 vec3 giTap(float d,float yi,vec2 q){ float idx=d*uGIN.y+yi, col=mod(idx,uGIA), row=floor(idx/uGIA);
   vec2 px=vec2(col*uGIN.x,row*uGIN.z)+clamp(q,vec2(.5),uGIN.xz-.5); vec2 st=px/512.;
@@ -659,7 +669,6 @@ vec3 giIrr(vec3 P,vec3 N){ // room frame -> the residence's plan frame (the stop
   vec3 Pp=vec3(dot(uGIRot.xy,P.xz),P.y,dot(uGIRot.zw,P.xz)), Np=vec3(dot(uGIRot.xy,N.xz),N.y,dot(uGIRot.zw,N.xz));
   vec3 g=(Pp+Np*.1-uGIMin)/uGIStep, n2=Np*Np;
   return n2.x*giAt(Np.x>0.?0.:1.,g)+n2.y*giAt(Np.y>0.?2.:3.,g)+n2.z*giAt(Np.z>0.?4.:5.,g); }
-float D_GGX(float NdH,float a){ float a2=a*a; float d=NdH*NdH*(a2-1.)+1.; return a2/(PI*d*d+1e-7); }
 float V_GGX(float NdV,float NdL,float a){ float a2=a*a; float gv=NdL*sqrt(NdV*NdV*(1.-a2)+a2), gl=NdV*sqrt(NdL*NdL*(1.-a2)+a2); return .5/max(gv+gl,1e-5); }
 vec3 F_Sch(vec3 f0,float c){ float k=pow(1.-clamp(c,0.,1.),5.); return f0+(1.-f0)*k; }
 // specular radiance factor for a light of unit irradiance-at-normal-incidence (includes N.L and the PI of the Lambert convention)
@@ -693,6 +702,7 @@ vec3 winRad(){ // mean radiance seen through the residence glazing: sky half + s
   vec3 sky=uPanoOn>.5 ? invAces(textureLod(uPano,panoUV(normalize(vec3(0.,.42,-1.))),7.).rgb)/uExpRef : mix(uSkyHor,uSkyMid,.4);
   vec3 gnd=(uSunCol*max(uSunDir.y,0.)*.9+uSkyAmb*1.2)*.17*(1.-uNight*.92)+vec3(1.,.72,.45)*uNight*.01;
   return (sky*.62+gnd*.38)*uWinK; }
+#endif
 float shadowAt(vec4 lp){ vec3 p=lp.xyz/lp.w*.5+.5; if(p.x<0.||p.x>1.||p.y<0.||p.y>1.||p.z>1.) return 1.;
   const vec2 PD[12]=vec2[12](vec2(-.326,-.406),vec2(-.840,-.074),vec2(-.696,.457),vec2(-.203,.621),vec2(.962,-.195),vec2(.473,-.480),vec2(.519,.767),vec2(.185,-.893),vec2(.507,.064),vec2(.896,.412),vec2(-.322,-.933),vec2(-.792,-.598));
   float a=fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453)*6.2832; mat2 rot=mat2(cos(a),sin(a),-sin(a),cos(a));
@@ -728,7 +738,8 @@ void main(){
   if(vPos.y<uClipY || dot(vec4(vPos,1.),uClipP)<0.) discard;
   if(uBoxOn>.5 && all(greaterThan(vPos,uBoxA)) && all(lessThan(vPos,uBoxB))) discard;   // the outlook of a residence: its own box is taken out of the tower
   int id=int(vMat.x+.5); float prm=vMat.y;
-  if(uCut.w>0. && uInt<.5){ // residences on the tower: the storeys above the chosen floor are cut away; looking into the shell shows the floor plate as a solid cap
+#if !INT_PASS
+  if(uCut.w>0.){ // residences on the tower: the storeys above the chosen floor are cut away; looking into the shell shows the floor plate as a solid cap
     bool inT=vPos.x>uCut.x && vPos.x<uCut.y && abs(vPos.z)<uCutB.y;
     if(inT && vPos.y>uCut.z+.02) discard;
     if(id==42 || id==38 || id==37 || id==31){
@@ -756,6 +767,7 @@ void main(){
         vec3 Lc=vec3(Lm)*vec3(1.,.97,.92)+vec3(.09,.08,.07);
         vec3 c=a*Lc+(gold*(sel*.8+hov*.3)+zq.rgb*.06)*(.2+uNight*1.3)*(1.-core)*(1.-wall)+gold*ring*(sel+hov*.5)*(.9+uNight)*1.6;
         if(uHDR>.5) frag=vec4(c,1.); else { vec3 o=aces(c*uExposure); frag=vec4(pow(o,vec3(1./2.2)),1.); } return; } } }
+#endif
   vec3 P=vPos; vec3 N=normalize(vNrm); vec3 V=normalize(uCam-P);
   if(dot(N,V)<0.) N=-N;
   vec3 an=abs(vNrm);
@@ -1134,7 +1146,8 @@ void main(){
   } else if(id==35){ alb=vCol*(.8+.3*fbm(vec2(atan(P.z,P.x)*60.,P.y*.05)));
     if(uTexOn>.5) alb*=mix(vec3(1.),tA(7.,P.xz/90.).rgb*uGA[7],.75); }
   // ---------- lighting ----------
-  if(uV6>.5 && uInt>.5){ // ===== interiors: physically based materials and light transport =====
+#if INT_PASS && V6_PASS
+  if(uV6>.5){ // ===== interiors: physically based materials and light transport =====
     float lumC=dot(vCol,vec3(.3,.6,.1));
     float rough=clamp(1.2-log2(max(gloss,2.))/8.,.08,1.); vec3 F0=vec3(.04); float metal=0.; vec3 shC=vec3(0.); float shR=0.; float coat=0.;
     vec3 Lw=winRad();
@@ -1251,10 +1264,13 @@ void main(){
     else { vec3 o=aces(c*uExposure); frag=vec4(pow(o,vec3(1./2.2)),alpha); }
     return;
   }
+#endif
+#if !INT_PASS || !V6_PASS
   vec3 L=uSunDir; float ndl=max(dot(N,L),0.);
   float sh=(ndl>0.||transl>0.) ? (uIns>.5 ? .42 : shadowAt(vLP)) : 0.;   // the opened floor: the storeys that shaded it in the shadow map are cut away
   vec3 H=normalize(L+V);
   float occ=1.;
+#if INT_PASS
   if(uInt>.5){
     vec3 a=P-uRMin, b=uRMax-P; float dx=min(a.x,b.x), dy=min(a.y,b.y), dz=min(a.z,b.z);
     float c1=(1.-smoothstep(0.,.45,dx))*(1.-smoothstep(0.,.45,dy));
@@ -1263,22 +1279,29 @@ void main(){
     occ=1.-.3*clamp(c1+c2+c3,0.,1.);
     occ*=mix(.5,1.,occAt(vOP));
   }
+#endif
   vec3 hemi=mix(uGndAmb,uSkyAmb,N.y*.5+.5);
-  bool ibl = uPanoOn>.5 && uInt<.5;
+#if !INT_PASS
+  bool ibl = uPanoOn>.5;
   if(ibl){
     vec3 skyAvg=panoLod(vec3(0.,1.,0.),11.); float kI=dot(uSkyAmb,vec3(.3,.6,.1))/max(dot(skyAvg,vec3(.3,.6,.1)),1e-3);
     vec3 irr=panoLod(normalize(vec3(N.x,max(N.y,0.)*.8+.12,N.z)),8.)*kI;
     irr=mix(irr,vec3(dot(irr,vec3(.3,.6,.1)))*vec3(1.02,1.,.97),.5);   // shade is cool, not saturated blue
     hemi=mix(uGndAmb,irr,clamp(N.y*.5+.5,0.,1.));
   }
+#else
+  const bool ibl = false;
+#endif
   vec3 fill=vec3(0.);
+  vec3 pl=vec3(0.);
+  vec3 sp=vec3(0.);
+#if INT_PASS
   if(uInt>.5){ float dw=max(P.z-uWinZ,0.); float facing=clamp(dot(N,vec3(0,0,-1))*.5+.6,0.,1.2);
     fill=(uSkyAmb*1.5+uSunCol*.10)*exp(-dw*.32)*facing*uFill;
     fill+=uSunCol*.07*exp(-dw*.28)*smoothstep(.2,-.9,N.y)*uFill*(1.-night); }
-  vec3 pl=vec3(0.);
+#endif
   for(int i=0;i<8;i++){ if(i>=uNL) break; vec3 d=uLP[i]-P; float r2=dot(d,d); vec3 l=d*inversesqrt(r2);
     float nd=max(dot(N,l),0.)*.8+.2; pl+=uLC[i]*nd/(1.+r2*.9); }
-  vec3 sp=vec3(0.);
   for(int i=0;i<24;i++){ if(i>=uNS) break; vec3 d=uSP[i]-P; float r2=dot(d,d); vec3 l=d*inversesqrt(r2);
     float cone=smoothstep(.42,.84,l.y); sp+=cone*max(dot(N,l),0.)/(.25+r2); }
   float aoE = uSSAOOn>.5 ? texture(uSSAO,gl_FragCoord.xy/uRes).r : 1.;
@@ -1290,9 +1313,12 @@ void main(){
     float F0s=clamp(spec,.02,1.), Fs=F0s+(max(1.-rg,F0s)-F0s)*pow(1.-max(dot(V,H),0.),5.);   // rough surfaces do not flare at grazing sun
     float G=NdV2/(NdV2*(1.-k)+k)*ndl/(ndl*(1.-k)+k);
     c+=uSunCol*sh*min(D_GGX(max(dot(N,H),0.),a2)*G*Fs/(4.*NdV2),gloss>300.?40.:2.5); }
+#if !INT_PASS
   if(uInt<.5){ // light bounced off the sunlit ground and podium into facades, soffits and shade (keeps shadows from going black)
     float wb=clamp(.5-.5*N.y,0.,1.); c+=alb*uSunCol*max(uSunDir.y,0.)*.24*wb*vec3(1.,.95,.86)*occ*mix(1.,aoE,.8)*(1.-night*.9); }
+#endif
   if(sheen>0.){ float rim=pow(1.-max(dot(N,V),0.),2.5); c+=vCol*rim*sheen*(hemi+fill+pl*.6+uSpotC*sp*.5)*1.4; }
+#if !INT_PASS
   if(ibl && refl<.001 && alpha>.99 && id!=6 && id!=37 && id!=31 && id!=38 && id!=41){   // foliage scatters, it does not mirror the sky
     float rough=clamp(1.2-log2(max(gloss,2.))/8.,.08,1.);
     vec3 R=reflect(-V,N); float NdV=max(dot(N,V),0.);
@@ -1301,6 +1327,7 @@ void main(){
     float F=.04+(max(1.-rough,.04)-.04)*pow(1.-NdV,5.);
     c+=er*F*(1.-rough*.55)*mix(.35,1.,sh)*occ*mix(1.,aoE,.7);
   }
+#endif
   c+=env*refl + emi;
   if(uReflOn>.5 && vPos.y<.012 && N.y>.9){
     float g = id==3?.5 : id==7?.24 : id==8?.18 : id==4?.16 : 0.;
@@ -1308,6 +1335,7 @@ void main(){
       vec3 rc=texture(uRefl,suv).rgb; float fr=.05+.95*pow(1.-max(dot(N,V),0.),5.);
       c=mix(c,rc,clamp(g*(.3+fr*1.4),0.,.72)); }
   }
+#if !INT_PASS
   if(uInt<.5){ float dist=length(uCam-P); float f=1.-exp(-dist*uFogDen);
     vec3 fogc=mix(uSkyHor,uSkyMid,.35)*(1.-.25*night);
     if(uPanoOn>.5){ vec3 fd=normalize(P-uCam); fogc=panoLod(normalize(vec3(fd.x,max(fd.y,.035),fd.z)),5.)*(1.-.15*night); }
@@ -1335,8 +1363,10 @@ void main(){
     c*=mix(vec3(.6),vec3(2.9,2.45,1.9),clamp(uNight,0.,1.));   // exposed like the studio plan model by day (pale stone would burn out), lit from within at dusk and night   // the opened floor is lit from within at dusk and night
     if(uDim>0.) c=mix(c,vec3(dot(c,vec3(.3,.6,.1))),uDim*.6)*(1.-uDim*.62);   // the residences beside the selected one step back
     else if(uDim<0.) c=c*1.22+vec3(1.,.74,.4)/max(uExposure,1e-4)*.012; }   // the selected residence: brighter, a touch warmer
+#endif
   if(uHDR>.5) frag=vec4(max(c,0.),alpha);
   else { vec3 o=aces(c*uExposure); frag=vec4(pow(o,vec3(1./2.2)),alpha); }
+#endif
 }`;
 
 const VS_SHADOW = `#version 300 es
@@ -1650,7 +1680,7 @@ void main(){
       page polls COMPLETION_STATUS, two at a time, so the browser stays responsive. A view is shown only once its real programs are ready: the loader
       (and for a residence the fader) covers the wait, never a simplified picture. */
 const MAT_GROUPS = [[21], [20], [0], [2, 3, 32, 4, 25, 5], [7, 8, 9, 34, 10, 28, 29, 43, 11, 12, 13],
-  [14, 15, 33, 16, 17, 18, 19, 22, 23, 24, 27, 30, 31, 35], [6, 37, 36, 39, 40, 41, 42, 38], [1, 26]];   // terrain · city · walls · stone/wood/water · finishes · details · planting/pool · glass
+  [16, 17, 18, 19, 22, 23, 27, 35], [14, 15, 33, 24, 30, 31], [6, 37, 36, 39, 40, 41, 42, 38], [1, 26]];   // terrain · city · walls · stone/wood/water · finishes · details/roads · rail/louvres/foliage · planting/pool · glass
 const MAT_GROUP_OF = (() => { const a = new Uint8Array(256).fill(5); MAT_GROUPS.forEach((g, i) => g.forEach(id => { a[id] = i; })); return a; })();
 const MAT_INTERIOR = [0, 2, 3, 4, 5, 7, 8, 9, 10, 14, 15, 18, 19, 22, 23, 25, 27, 28, 29, 30, 32, 33, 34];   // every material flats.js and the room builders use
 function keepMaterials(s, ids) { // main()'s material chain with only the branches for these ids (the others emptied; a program never draws them)
@@ -1668,17 +1698,19 @@ function keepMaterials(s, ids) { // main()'s material chain with only the branch
   }
   return out + s.slice(p);
 }
-function specMainFS(src, interior, tex, ids) {
+function specMainFS(src, interior, tex, ids, v6 = true) {
   const d1 = 'uniform float uFogDen,uInt,', d2 = 'uniform float uTexOn,uMarch;', v = '#version 300 es\n';
   if (!src.startsWith(v) || !src.includes(d1) || !src.includes(d2)) { console.warn('shader variants: FS_MAIN changed shape, built unspecialised'); return src; }
   const s = src.replace(d1, 'uniform float uFogDen,').replace(d2, 'uniform float uMarch;')
-    .replace(v, v + '#define uInt ' + (interior ? '1.0' : '0.0') + '\n#define uTexOn ' + (tex ? '1.0' : '0.0') + '\n');
+    .replace(v, v + '#define uInt ' + (interior ? '1.0' : '0.0') + '\n#define uTexOn ' + (tex ? '1.0' : '0.0')
+      + '\n#define INT_PASS ' + (interior ? 1 : 0) + '\n#define V6_PASS ' + (v6 ? 1 : 0) + '\n');
   return keepMaterials(s, ids);
 }
-function specSkyFS(src, tex) {
+function specSkyFS(src, tex, march = false) {
   const d = 'uniform float uTexOn,uMarch;', v = '#version 300 es\n';
   if (!src.startsWith(v) || !src.includes(d)) { console.warn('shader variants: FS_SKY changed shape, built unspecialised'); return src; }
-  return src.replace(d, 'uniform float uMarch;').replace(v, v + '#define uTexOn ' + (tex ? '1.0' : '0.0') + '\n');
+  return src.replace(d, march ? 'uniform float uMarch;' : '')
+    .replace(v, v + '#define SKY_BG 1\n#define uTexOn ' + (tex ? '1.0' : '0.0') + '\n' + (march ? '#define SKY_MARCH 1\n' : '#define uMarch 0.0\n'));
 }
 /* Safer main shader: 10 texture samplers instead of 16 (the most a fragment shader may use on many phones). The maps only
    interiors need (sky visibility, floor contact, mirror, exterior probes / baked GI) share a unit of the same type, so
@@ -1945,12 +1977,10 @@ class Engine {
         { key: 'pDown', vs: VS_FS, fs: FS_DOWN },
         { key: 'pUp', vs: VS_FS, fs: FS_UP },
         { key: 'pComp', vs: VS_FS, fs: FS_COMP },
-        { key: 'pCloudV', vs: VS_FS, fs: FS_CLOUDV },
         { key: 'pCopy', vs: VS_FS, fs: FS_COPY },
         { key: 'pTAA', vs: VS_FS, fs: FS_TAA }
       );
     }
-    specs.push({ key: 'pFAO', vs: VS_FS, fs: FS_FAO });
 
     // start everything at once (the driver builds them in parallel), then collect each as it completes: no call here waits on a compile
     const started = specs.map(s => [s.key, this.progStart(s.vs, s.fs)]);
@@ -2028,9 +2058,10 @@ class Engine {
      'int' = MAT_INTERIOR, 'all' = every material); 's1' / 's0' for the sky. */
   variantSrc(k) {
     const tex = k[0] === 's' ? k[1] === '1' : k[2] === '1';
-    if (k[0] === 's') return [VS_FS, specSkyFS(FS_SKY, tex)];
-    const set = k.split(':')[1], ids = set === 'all' ? null : set === 'int' ? MAT_INTERIOR : MAT_GROUPS[+set];
-    const fs = specMainFS(FS_MAIN, k[1] === 'i', tex, ids); return [VS_MAIN, this.safe ? safeFS(fs) : fs];
+    if (k[0] === 's') return [VS_FS, specSkyFS(FS_SKY, tex, k[2] === 'm')];
+    const [head, set] = k.split(':'), ids = set === 'all' ? null : set === 'int' ? MAT_INTERIOR : MAT_GROUPS[+set];
+    const v6 = head[3] !== 'L' && this.hdr && this.v6;
+    const fs = specMainFS(FS_MAIN, k[1] === 'i', tex, ids, v6); return [VS_MAIN, this.safe ? safeFS(fs) : fs];
   }
   /** the material programs a scene is drawn with, in drawing order */
   mainKeys(scene, tex) {
@@ -2038,11 +2069,12 @@ class Engine {
     if (this.mono) return ['m' + (scene && scene.interior ? 'i' : 'e') + t + ':all'];
     if (scene && scene.interior) {   // one program; only the materials residences use, unless this scene has others
       const ok = [scene.opaque, scene.trans].every(g => !g || !g.mats || g.mats.every(id => MAT_INTERIOR.includes(id)));
-      return ['mi' + t + ':' + (ok ? 'int' : 'all')];
+      const leg = !(this.hdr && this.v6) ? 'L' : '';
+      return ['mi' + t + leg + ':' + (ok ? 'int' : 'all')];
     }
     return MAT_GROUPS.map((_, i) => 'me' + t + ':' + i);
   }
-  skyKey(tex) { return 's' + (tex ? '1' : '0'); }
+  skyKey(tex, march = false) { return 's' + (tex ? '1' : '0') + (march ? 'm' : ''); }
   /** the program for key k once it is built; starts building it (now, or in the background queue) and returns null meanwhile */
   variant(k, now = true) {
     let v = this.vars[k];
@@ -2055,7 +2087,7 @@ class Engine {
      and the whole set is done no later. */
   startNow(k, v) { v.queued = true; this.nowQ.push(k); this.pumpNow(); }
   pumpNow() {
-    while (this.nowActive < 2 && this.nowQ.length) {
+    while (this.nowActive < 4 && this.nowQ.length) {
       const k = this.nowQ.shift(), v = this.vars[k]; if (!v || v.started || v.failed) continue;
       this.nowActive++; this.compileVariant(k, v).finally(() => { this.nowActive--; this.pumpNow(); });
     }
@@ -2745,6 +2777,7 @@ class Engine {
     scene.svp = this.fitLight(V3.norm([0, .42, -1]), [mn[0] - .4, 0, Math.min(mn[2], wz) - .2], [mx[0] + .4, Math.min(mx[1], 3.2), mx[2] + .4]);
     this.renderDepth(this.skyD, scene, scene.svp, Math.min(maxY, 2.6), .006, wz + .03);
     // floor contact shadows, low cover and soft window visibility, baked to a 512² map
+    if (!this.pFAO) this.pFAO = this.prog(VS_FS, FS_FAO);
     const p = this.pFAO; gl.bindFramebuffer(gl.FRAMEBUFFER, this.faoFB); gl.viewport(0, 0, 512, 512); gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND);
     gl.useProgram(p.p); gl.bindVertexArray(this.emptyVAO);
     this.bindT(0, this.oc.tex, p.u.uTop); this.bindT(1, this.oc2.tex, p.u.uBot); this.bindT(2, this.skyD.tex, p.u.uSky);
@@ -2911,7 +2944,10 @@ class Engine {
     gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_2D, pt || this.atlas); gl.uniform1i(u.uPano, 7);
   }
   drawSky(vp, eye, env, hdr) {
-    const K = this.variant(this.skyKey(this.texOn)); if (!K) return;   // still being built (about a second)
+    const march = env.groundY < -1 && !(env.out && this.ocubeOK);
+    let K = march ? this.variant(this.skyKey(this.texOn, true), true) : null;
+    if (!K) K = this.variant(this.skyKey(this.texOn, false));
+    if (!K) return;   // still being built (about a second)
     const gl = this.gl; gl.disable(gl.DEPTH_TEST); gl.depthMask(false); gl.disable(gl.BLEND);
     gl.useProgram(K.p); this.setEnv(K.u, env);
     gl.uniformMatrix4fv(K.u.uInvVP, false, M4.inv(vp)); gl.uniform3fv(K.u.uCam, eye); gl.uniform1f(K.u.uHDR, hdr ? 1 : 0);
@@ -3122,6 +3158,7 @@ class Engine {
     // cloud sea: ray-marched against the resolved depth so the tower and ridge fade into the mist
     const clouds = env.cloud > 0.01 && !scene.interior;
     if (clouds) {
+      if (!this.pCloudV) this.pCloudV = this.prog(VS_FS, FS_CLOUDV);
       const C = this.pCloudV; this.fs(C, this.clFB, W, H); this.setEnv(C.u, env);
       this.bindT(0, this.depTex, C.u.uDepth); gl.uniformMatrix4fv(C.u.uInvVP, false, M4.inv(vp)); gl.uniform3fv(C.u.uCam, cam.eye);
       gl.uniform1f(C.u.uAmt, Math.min(1, env.cloud)); gl.uniform1f(C.u.uQ, this.Q.cloudHQ ? 1 : 0);
