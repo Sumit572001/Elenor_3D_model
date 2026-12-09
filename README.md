@@ -146,3 +146,5 @@ The password-hash format is the same as the earlier Python backend's, so an exis
 - **Live data is not connected.** Prices and availability come only from the sales team (admin page, CSV or API); nothing is invented. Until the backend is connected, the tour shows "Availability on request".
 - **Notifications need settings.** Email and webhook delivery need the SMTP / webhook settings in `.env`.
 - **Map attribution.** Surroundings use © OpenStreetMap contributors (ODbL). Trees are Poly Haven models (CC0).
+#   E l e n o r _ 3 D _ m o d e l  
+ 
