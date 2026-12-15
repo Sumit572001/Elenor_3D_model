@@ -2185,6 +2185,9 @@ class Engine {
       r.rf2Tex = keep('tex', this._tagTex(this.tex(hw, hh, gl.RGBA16F, gl.RGBA, HF, gl.LINEAR), `rt:mirrorRefl:${hw}x${hh}`));
       const rd2 = keep('rb', gl.createRenderbuffer()); gl.bindRenderbuffer(gl.RENDERBUFFER, rd2); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, hw, hh);
       r.rf2FB = keep('fb', this.fbo(r.rf2Tex, null, rd2));
+    } else {
+      // keep null refs on mobile sets so Object.assign(this, set.refs) clears evicted/deleted handles after resize/dynDpr eviction
+      r.rfTex = null; r.rfFB = null; r.rf2Tex = null; r.rf2FB = null;
     }
     return { refs: r, res };
   }
@@ -3014,7 +3017,9 @@ class Engine {
     gl.uniform1f(u.uShadowTexel, 1 / this.sh.size); gl.uniform1f(u.uHasOcc, scene.interior ? 1 : 0);
     gl.uniform3fv(u.uRMin, scene.roomMin || [0, 0, 0]); gl.uniform3fv(u.uRMax, scene.roomMax || [1, 1, 1]); gl.uniform1f(u.uWinZ, scene.winZ || 0);
     gl.uniform1f(u.uFill, scene.fill == null ? 1 : scene.fill); gl.uniform1f(u.uHDR, o.hdr ? 1 : 0); gl.uniform1f(u.uClipY, o.clipY);
-    gl.uniform1f(u.uReflOn, o.refl ? 1 : 0); gl.uniform2f(u.uRes, W, H);
+    const reflOn = !!(o.refl && this.rfTex);
+    const mirOn = !!(o.mir && !this.safe && this.rf2Tex);
+    gl.uniform1f(u.uReflOn, reflOn ? 1 : 0); gl.uniform2f(u.uRes, W, H);
     const cut = !scene.interior && !o.capture && env.cut; gl.uniform4fv(u.uCut, cut ? [cut.x0, cut.x1, cut.y, cut.k] : [0, 0, 0, 0]);
     if (cut) { gl.uniform4fv(u.uCutB, [cut.mid, cut.zh, cut.cw, cut.cd]); gl.uniform4fv(u.uCutC, [cut.cx0, cut.cx1, cut.czh, cut.plain ? 1 : 0]); gl.uniform4fv(u.uCutQ, cut.q); }
     const hi = !scene.interior && env.hi; gl.uniform1f(u.uHi, hi ? (hi.k == null ? 1 : hi.k) : 0);
@@ -3032,7 +3037,7 @@ class Engine {
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.sh.tex); gl.uniform1i(u.uShadow, 0);
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, this.oc.tex); gl.uniform1i(u.uOcc, 1);
     gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, this.atlas); gl.uniform1i(u.uAtlas, 2);
-    gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, o.refl ? this.rfTex : this.atlas); gl.uniform1i(u.uRefl, 3);
+    gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, reflOn ? this.rfTex : this.white); gl.uniform1i(u.uRefl, 3);
     gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.texOn ? this.tA : null); gl.uniform1i(u.uTA, 5);
     gl.activeTexture(gl.TEXTURE6); gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.texOn ? this.tB : null); gl.uniform1i(u.uTB, 6);
     gl.uniform1f(u.uTexOn, this.texOn ? 1 : 0); gl.uniform3fv(u.uGA, this.gA); gl.uniform3fv(u.uGB, this.gB);
@@ -3044,14 +3049,14 @@ class Engine {
     gl.activeTexture(gl.TEXTURE10); gl.bindTexture(gl.TEXTURE_2D, o.ssao ? this.aoTex[1] : this.white); gl.uniform1i(u.uSSAO, 10);
     gl.activeTexture(gl.TEXTURE11); gl.bindTexture(gl.TEXTURE_CUBE_MAP, (o.capture || !scene.cubeOK) ? (this.cubeDummy || this.cube) : this.cube); gl.uniform1i(u.uCube, 11);
     gl.activeTexture(gl.TEXTURE12); gl.bindTexture(gl.TEXTURE_2D, this.oc2.tex); gl.uniform1i(u.uOcc2, 12);
-    gl.activeTexture(gl.TEXTURE13); gl.bindTexture(gl.TEXTURE_2D, o.mir ? this.rf2Tex : this.white); gl.uniform1i(u.uRefl2, 13);
+    gl.activeTexture(gl.TEXTURE13); gl.bindTexture(gl.TEXTURE_2D, mirOn ? this.rf2Tex : this.white); gl.uniform1i(u.uRefl2, 13);
     { const eco = !o.capture && !scene.interior && scene.ecOK && this.ecube, dc = this.dummyCube();
       gl.activeTexture(gl.TEXTURE14); gl.bindTexture(gl.TEXTURE_CUBE_MAP, eco ? this.ecube[0] : dc); gl.uniform1i(u.uEC0, 14);
       const gi = scene.interior && !o.capture && this.gi && this.gi.tex ? this.gi : null;
       gl.activeTexture(gl.TEXTURE15); gl.bindTexture(gl.TEXTURE_CUBE_MAP, eco ? this.ecube[1] : gi ? gi.tex : dc); gl.uniform1i(u.uEC1, 15); gl.uniform1f(u.uECOn, eco ? 1 : 0);
       gl.uniform1f(u.uGIOn, gi ? 1 : 0);
       if (gi) { gl.uniform3fv(u.uGIMin, gi.mn); gl.uniform1f(u.uGIStep, gi.step); gl.uniform3fv(u.uGIN, gi.n); gl.uniform1f(u.uGIA, gi.cols); gl.uniform4fv(u.uGIRot, gi.rot); gl.uniform1f(u.uGIK, gi.k || 1); } }
-    gl.uniform1f(u.uMirOn, o.mir ? 1 : 0); gl.uniform4fv(u.uClipP, o.clipP || [0, 0, 0, 1]);
+    gl.uniform1f(u.uMirOn, mirOn ? 1 : 0); gl.uniform4fv(u.uClipP, o.clipP || [0, 0, 0, 1]);
     gl.uniform1f(u.uBoxOn, o.box ? 1 : 0); if (o.box) { gl.uniform3fv(u.uBoxA, o.box[0]); gl.uniform3fv(u.uBoxB, o.box[1]); }
     if (v6) { const d = scene.v6d;
       gl.uniform1f(u.uCubeOn, (!o.capture && scene.cubeOK) ? 1 : 0); gl.uniform1f(u.uFAOOn, 1);

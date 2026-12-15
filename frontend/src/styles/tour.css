@@ -496,8 +496,8 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{ou
 }
 @media (max-height:560px){ #capLine,#capMeta{display:none} #caption{padding:12px 16px;width:min(360px,calc(100% - 48px))} #capTitle{font-size:22px;margin-bottom:2px} #capBtn{margin-top:6px}
   #unitRail{max-height:46px;overflow:hidden;padding:8px 6px} #unitRail.expanded{max-height:70%;overflow:auto} #railToggle{display:inline} #hint{display:none} }
-@media (max-width:420px){ .cta .long{display:none} }
-@media (min-width:421px){ .cta .short{display:none} }
+@media (max-width:480px){ .cta .long{display:none} }
+@media (min-width:481px){ .cta .short{display:none} }
 /* ---------- device layouts ----------
    One page for every screen. Touch screens (phones and tablets, iOS and Android) get 44 px targets and labels of at least 11 px; phones held
    upright get a column of round tools down the right edge and a compact caption over a scrolling row of views; phones on their side (any
@@ -581,9 +581,9 @@ html,body{overscroll-behavior:none}
   #tools{top:10px;right:calc(10px + var(--sr));flex-direction:column;align-items:flex-end;gap:8px}
   #tools .tbtn{width:44px;height:44px;padding:0;border-radius:50%}
   #tod button:not(.on){display:none}
-  #tod button.on{width:64px;padding:0}
-  #rview{position:static;order:9;flex-direction:column;border-radius:22px;width:64px}
-  #rview button{padding:0;letter-spacing:.06em}
+  #tod button.on{width:76px;padding:0}
+  #rview{position:static;order:9;flex-direction:column;border-radius:22px;width:76px;padding:3px}
+  #rview button{padding:0 6px;font-size:10px;letter-spacing:.04em}
   #hint{left:calc(10px + var(--sl));top:62px;transform:none;white-space:normal;max-width:calc(100% - 104px - var(--sl) - var(--sr))}#tour.int #hint{top:118px}
   .fr-f{min-width:44px;min-height:44px}
   #qMenu{top:0;right:calc(100% + 8px)}
@@ -592,10 +592,13 @@ html,body{overscroll-behavior:none}
   #capTitle{font-size:22px;margin-bottom:4px}
   #capLine{font-size:13px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
   #capBtn{margin-top:2px}
-  #views,#tour.int #views{bottom:calc(10px + var(--sb));left:calc(10px + var(--sl));right:calc(10px + var(--sr));gap:6px}
-  #unitRail{top:62px;left:calc(10px + var(--sl));right:calc(82px + var(--sr));width:auto}
-  #selCard{top:62px;left:calc(10px + var(--sl));right:calc(82px + var(--sr))}
-  #selCard:not(.dh){flex-wrap:wrap;row-gap:6px;justify-content:space-between}#selCard:not(.dh) .sc-t{order:3;flex-basis:100%;padding:0 2px 2px}#selCard:not(.dh) .sc-t span{display:block;font-size:11px}   /* the residence's name on its own line under the two buttons: beside them it was cut down to a letter */
+  #views,#tour.int #views{bottom:calc(10px + var(--sb));left:calc(10px + var(--sl));right:calc(10px + var(--sr));gap:6px;padding-inline:2px;scroll-padding-inline:8px}
+  #unitRail{top:62px;left:calc(10px + var(--sl));right:calc(94px + var(--sr));width:auto}
+  #selCard{top:62px;left:calc(10px + var(--sl));right:calc(94px + var(--sr));padding:8px 10px;gap:6px 8px}
+  #selCard .sc-t{min-width:0;max-width:100%}
+  #selCard .sc-t b{white-space:normal;line-height:1.2}
+  #selCard:not(.dh){flex-wrap:wrap;row-gap:6px;justify-content:space-between}#selCard:not(.dh) .sc-t{order:3;flex-basis:100%;padding:0 2px 2px}#selCard:not(.dh) .sc-t span{display:block;font-size:10.5px;line-height:1.38;margin-top:2px;white-space:normal;overflow-wrap:break-word}   /* the residence's name on its own line under the two buttons: beside them it was cut down to a letter */
+  #selCard .sc-back,#selCard .sc-enq{padding:0 10px;letter-spacing:.12em}
   #resBar{left:calc(10px + var(--sl));right:calc(82px + var(--sr))}
   .rb-k{display:none}.rb-crumbs{padding-right:108px}
   .rb-btn .sm{display:inline}.rb-btn .lg{display:none}

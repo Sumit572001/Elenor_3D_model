@@ -464,6 +464,31 @@ async function flatItemsAsync(b, L, items, pal, sliceState, yieldFn, abortFn) {
 }
 
 let MIRRORS = [];
+function _sealVceilGaps(b, levels) {
+  if (levels.length < 2) return;
+  b.cat('walls', () => {
+    for (let i = 0; i < levels.length - 1; i++) {
+      const lv = levels[i], lvUp = levels[i + 1], hUp = (lvUp.y || 0) + CH;
+      const targets = [...(lvUp.fill || []), ...Object.values(lvUp.rooms || {}).map(r => r.r)];
+      for (const v of lv.vceil || []) {
+        const [x0, z0, x1, z1, h] = v;
+        if (Math.abs(h - hUp) > 0.25) continue;
+        for (const t of targets) {
+          const ox0 = Math.max(x0, t[0]), ox1 = Math.min(x1, t[2]);
+          if (ox1 - ox0 > 0.2) {
+            if (t[1] > z1 && t[1] - z1 <= 0.6) b.box(ox0, h, z1 - 0.01, ox1, h + 0.14, t[1] + 0.01, IC.ceil, 0, 0, 0);
+            if (z0 > t[3] && z0 - t[3] <= 0.6) b.box(ox0, h, t[3] - 0.01, ox1, h + 0.14, z0 + 0.01, IC.ceil, 0, 0, 0);
+          }
+          const oz0 = Math.max(z0, t[1]), oz1 = Math.min(z1, t[3]);
+          if (oz1 - oz0 > 0.2) {
+            if (t[0] > x1 && t[0] - x1 <= 0.6) b.box(x1 - 0.01, h, oz0, t[0] + 0.01, h + 0.14, oz1, IC.ceil, 0, 0, 0);
+            if (x0 > t[2] && x0 - t[2] <= 0.6) b.box(t[2] - 0.01, h, oz0, x0 + 0.01, h + 0.14, oz1, IC.ceil, 0, 0, 0);
+          }
+        }
+      }
+    }
+  });
+}
 /* build the whole flat (every storey) into one builder; registries collected in plan coordinates */
 function buildFlat(u, opt = {}) {
   const spec = FLATS[u.id], pal = PALETTES[u.pal], R = RNG(u.id.length * 131 + 7);
@@ -494,6 +519,7 @@ function buildFlat(u, opt = {}) {
     for (let k = c[4]; k < L.length; k++) L[k].lv = i; for (let k = c[5]; k < MIRRORS.length; k++) MIRRORS[k].lv = i;
     for (const [k, v] of Object.entries(inf)) info[k + (i ? '@' + i : '')] = Object.assign(v, { lv: i, y0 });
   });
+  if (!opt.cut) _sealVceilGaps(b, levels);
   return { b, L, spots: SPOTS.slice(), wins: WINS.slice(), coves: COVES.slice(), alights: ALIGHTS.slice(), mirrors: MIRRORS.slice(), info, spec };
 }
 
@@ -529,6 +555,7 @@ async function buildFlatAsync(u, opt = {}, yieldFn, abortFn) {
     for (let k = c[4]; k < L.length; k++) L[k].lv = i; for (let k = c[5]; k < MIRRORS.length; k++) MIRRORS[k].lv = i;
     for (const [k, v] of Object.entries(inf)) info[k + (i ? '@' + i : '')] = Object.assign(v, { lv: i, y0 });
   }
+  if (!opt.cut) _sealVceilGaps(b, levels);
   return { b, L, spots: SPOTS.slice(), wins: WINS.slice(), coves: COVES.slice(), alights: ALIGHTS.slice(), mirrors: MIRRORS.slice(), info, spec };
 }
 
@@ -643,15 +670,61 @@ function _stopParamsFromGeo(g, u, key) {
   const rKeys = Object.keys(g.info);
   const roomBoxes = rKeys.map(rk => { const v = g.info[rk], y0 = v.y0 || 0, q0 = P([v.r[0], 0, v.r[1]]), q1 = P([v.r[2], 0, v.r[3]]);
     return [[Math.min(q0[0], q1[0]), y0, Math.min(q0[2], q1[2])], [Math.max(q0[0], q1[0]), y0 + (v.H || CH), Math.max(q0[2], q1[2])]]; });
-  const visSet = new Set(rooms);
-  for (let li = 0; li < g.spec.levels.length; li++) {
-    const sfx = li ? '@' + li : '', lv = g.spec.levels[li];
-    for (const o of lv.ops || []) {
-      if (o.closed || o.t === 'main' || o.t === 'vent') continue;
-      const touchMain = rKeys.some(rk => main.includes(rk) && (g.info[rk].lv || 0) === li && o.r[2] >= g.info[rk].r[0] - .35 && o.r[0] <= g.info[rk].r[2] + .35 && o.r[3] >= g.info[rk].r[1] - .35 && o.r[1] <= g.info[rk].r[3] + .35);
-      if (!touchMain) continue;
-      for (const rk of rKeys) { const v = g.info[rk]; if ((v.lv || 0) !== li) continue;
-        if (o.r[2] >= v.r[0] - .35 && o.r[0] <= v.r[2] + .35 && o.r[3] >= v.r[1] - .35 && o.r[1] <= v.r[3] + .35) visSet.add(rk); }
+  // Transitive visibility closure across open portals, fill hallways, unwalled boundaries, and duplex voids so no interior sightline opens into culled geometry/sky.
+  const visSet = new Set([...rooms, ...main]), visFills = new Set();
+  const overlap = (a, b, pad = 0.35) => a[2] >= b[0] - pad && a[0] <= b[2] + pad && a[3] >= b[1] - pad && a[1] <= b[3] + pad;
+  const touchesEdge = (a, b, tol = 0.15) => {
+    const ox = Math.min(a[2], b[2]) - Math.max(a[0], b[0]);
+    const oz = Math.min(a[3], b[3]) - Math.max(a[1], b[1]);
+    return (ox > 0.4 && oz >= -tol) || (oz > 0.4 && ox >= -tol);
+  };
+  const blockedByWall = (lv, a, b) => {
+    const x0 = Math.max(a[0], b[0]), x1 = Math.min(a[2], b[2]), z0 = Math.max(a[1], b[1]), z1 = Math.min(a[3], b[3]);
+    const horiz = (x1 - x0) >= (z1 - z0);
+    let covered = 0;
+    if (horiz) {
+      const zm = (z0 + z1) / 2;
+      for (const w of lv.walls || []) if (w[1] <= zm + 0.3 && w[3] >= zm - 0.3) { const ov = Math.min(w[2], x1) - Math.max(w[0], x0); if (ov > 0) covered += ov; }
+      return covered >= (x1 - x0) - 0.35;
+    }
+    const xm = (x0 + x1) / 2;
+    for (const w of lv.walls || []) if (w[0] <= xm + 0.3 && w[2] >= xm - 0.3) { const ov = Math.min(w[3], z1) - Math.max(w[1], z0); if (ov > 0) covered += ov; }
+    return covered >= (z1 - z0) - 0.35;
+  };
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (let li = 0; li < g.spec.levels.length; li++) {
+      const lv = g.spec.levels[li], lvRooms = rKeys.filter(rk => (g.info[rk].lv || 0) === li), fills = lv.fill || [];
+      for (const o of lv.ops || []) {
+        if (o.closed || o.t === 'main' || o.t === 'vent') continue;
+        let active = lvRooms.some(rk => visSet.has(rk) && overlap(o.r, g.info[rk].r))
+          || fills.some((f, fi) => visFills.has(li + ':' + fi) && overlap(o.r, f));
+        if (!active && (o.head || 0) > 3.0) active = rKeys.some(rk => visSet.has(rk) && overlap(o.r, g.info[rk].r));
+        if (!active) continue;
+        for (const rk of lvRooms) if (!visSet.has(rk) && overlap(o.r, g.info[rk].r)) { visSet.add(rk); changed = true; }
+        for (let fi = 0; fi < fills.length; fi++) if (!visFills.has(li + ':' + fi) && overlap(o.r, fills[fi])) { visFills.add(li + ':' + fi); changed = true; }
+      }
+      for (let i = 0; i < fills.length; i++) if (visFills.has(li + ':' + i))
+        for (let j = 0; j < fills.length; j++) if (!visFills.has(li + ':' + j) && touchesEdge(fills[i], fills[j], 0.25)) { visFills.add(li + ':' + j); changed = true; }
+      for (const rkA of lvRooms) if (visSet.has(rkA)) {
+        for (const rkB of lvRooms) if (!visSet.has(rkB) && touchesEdge(g.info[rkA].r, g.info[rkB].r) && !blockedByWall(lv, g.info[rkA].r, g.info[rkB].r)) { visSet.add(rkB); changed = true; }
+        for (let fi = 0; fi < fills.length; fi++) if (!visFills.has(li + ':' + fi) && touchesEdge(g.info[rkA].r, fills[fi], 0.25) && !blockedByWall(lv, g.info[rkA].r, fills[fi])) { visFills.add(li + ':' + fi); changed = true; }
+      }
+      for (let fi = 0; fi < fills.length; fi++) if (visFills.has(li + ':' + fi))
+        for (const rk of lvRooms) if (!visSet.has(rk) && touchesEdge(fills[fi], g.info[rk].r, 0.25) && !blockedByWall(lv, fills[fi], g.info[rk].r)) { visSet.add(rk); changed = true; }
+      for (const vd of lv.voids || []) {
+        const nextLv = g.spec.levels[li + 1];
+        const voidVis = lvRooms.some(rk => visSet.has(rk) && touchesEdge(g.info[rk].r, vd, 0.35))
+          || rKeys.some(rk => (g.info[rk].lv || 0) !== li && visSet.has(rk) && touchesEdge(g.info[rk].r, vd, 0.35))
+          || fills.some((f, fi) => visFills.has(li + ':' + fi) && touchesEdge(f, vd, 0.35))
+          || (nextLv && (nextLv.fill || []).some((f, fi) => visFills.has((li + 1) + ':' + fi) && touchesEdge(f, vd, 0.35)));
+        if (!voidVis) continue;
+        for (const rk of rKeys) { const rli = g.info[rk].lv || 0;
+          if (!visSet.has(rk) && (rli === li || rli === li + 1) && touchesEdge(g.info[rk].r, vd, 0.35) && !blockedByWall(g.spec.levels[rli], g.info[rk].r, vd)) { visSet.add(rk); changed = true; } }
+        if (nextLv) for (let fi = 0; fi < (nextLv.fill || []).length; fi++)
+          if (!visFills.has((li + 1) + ':' + fi) && touchesEdge(nextLv.fill[fi], vd, 0.35)) { visFills.add((li + 1) + ':' + fi); changed = true; }
+      }
     }
   }
   let visLo = 0, visHi = 0;

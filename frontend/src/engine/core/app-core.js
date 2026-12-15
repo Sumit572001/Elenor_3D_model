@@ -1041,8 +1041,9 @@ function outPlace() {
       catch (err) { console.warn('outlook: no placed unit found for', u.id, err); } if (Object.keys(INV.units).length) OUT.typ[u.id] = c; }
     if (!c) return null; xf = c.xf; id = c.id; }
   const lvs = F.lvY || (F.levels || []).map(l => l.y || 0), top = Math.max(0, ...lvs) + 2.85, e = st.eye;
+  const topPad = lvs.length > 1 ? 0.35 : 1; // keep duplex roof slab above ceiling intact so rooftop solar/coping doesn't float ungrounded
   return { id, xf, st, eye: [xf.X + xf.sx * e[0], xf.y + e[1], xf.Z + xf.sz * e[2]],
-    box: [[xf.box[0] - OUT_M, xf.y - 1, xf.box[1] - OUT_M], [xf.box[2] + OUT_M, xf.y + top + 1, xf.box[3] + OUT_M]] }; }
+    box: [[xf.box[0] - OUT_M, xf.y - 1, xf.box[1] - OUT_M], [xf.box[2] + OUT_M, xf.y + top + topPad, xf.box[3] + OUT_M]] }; }
 function extEnv(time, tod) { const k = tod || S.tod, T = TOD[k]; return Object.assign({}, T, { time, groundY: 0, hi: null, expRef: T.exposure, sceneK: 1, hill: .6, city: .55, cloud: S.cloud, key: k, exposure: T.exposure, cut: null }); }
 function outReady(time, tod) {   // true when the cube holds the outlook of the room on show (drawing it first if need be); tod: the hour it is wanted at (the rendered pictures are day-lit)
   if (curScene && curScene.interior && curScene.hasWin === false) return false;
